@@ -33,6 +33,7 @@ app id 固定为 `com.effort.feedlet`（iOS bundle id / Android application id �
 | 手机运行 | `nsh run --target ios` 或 `nsh run --target android` |
 | 类型检查 | `nsh check`（TS 检查 + `cargo check`，首次会下载 TypeScript 7） |
 | 测试 | `nsh test`（headless 跑所有 `*.test.tsx` + 各 Rust crate 的 `cargo test`） |
+| 真机 UI 验证 | `sim-use ui --device <serial>` / `sim-use tap @N --device <serial>`（见「测试」） |
 | 构建 | `nsh build` |
 | 打包 | `nsh package --target ios\|android` |
 
@@ -53,15 +54,17 @@ src/rss/fixtures/           测试用样例 feed
 ext/feedlet-store/          自有 Rust nshm：SQLite 持久化
   ├── Cargo.toml            rusqlite 等依赖
   └── src/lib.rs            #[native_module("feedlet-store")] 注册模块
+design-feedlet/             独立 git 的 React UI 原型（墨阅）：仅作视觉/交互参考，不参与主 app 构建
 .nsh/                       生成物：不要手改（types、out、开发宿主）
 ```
 
-`.nsh/` 和 `target/` 不入库；`nsh.lock` 入库。
+`.nsh/` 和 `target/` 不入库；`nsh.lock` 入库。`design-feedlet/` 有自己的 `.git`，主仓库 jj 不跟踪。
 
 ## nsh 写法约定
 
 - 导入：核心来自 `"nsh"`（`View`、`Text`、`Scroll`、`List`、`signal`、`Storage`…）；基础组件来自 `"nsh/base"`（`NavStack`、`TextView`、`Button`、`Dialog`、`Switch`…）；手机 API 来自 `"nsh/mobile"`；文案来自 `"nsh/i18n"`；数据库调用来自 `"feedlet-store"`。不用 `nsh/desktop`。
-- mixed 边界：`#[native_module("feedlet-store")]` 注册模块，`#[module]` 暴露方法，DB 工作放进 `blocking(...)`，TSX 侧只经一小组 JSON 方法调用（如 `Store.request(route, json)`）。`nsh.json` 里用 `"dependencies": { "feedlet-store": { "path": "ext/feedlet-store" } }`，生成的 `.nsh/types/feedlet-store.d.ts` 不要手改。接口保持小而窄，不要在 TSX 里写 SQL。
+- mixed 边界：`#[native_module("feedlet-store")]` 注册模块，`#[module]` 暴露方法，TSX 侧只经一小组窄接口调用（如 `Store.request(route, json)`）。`nsh.json` 里用 `"dependencies": { "feedlet-store": { "path": "ext/feedlet-store" } }`，生成的 `.nsh/types/feedlet-store.d.ts` 不要手改。接口保持小而窄，不要在 TSX 里写 SQL。
+- 已验证的坑（2026-12-07 Android spike）：native module 里调 Rust 的 `data_dir()` 会触发 `no reactive runtime`；改由 TSX 读 `process.dataDir` 并作为参数传入。`blocking(...)` 的异步结果再写 signal/resource 也会触发同一 panic，当前 spike 用同步方法；正式异步封装还需再验证。
 - 响应式用 `signal` / `computed` / `effect` / `resource` / `context`，**没有 hooks**（不要写 `useState`）。signal 是函数：读 `count()`，写 `count.set(1)` 或 `count.update(n => n + 1)`。
 - `View` 相当于 div，`Text` 相当于文本节点；样式用 Tailwind class（nsh 原生解析，无浏览器），复杂样式用 `style`。
 - 长列表用 `List`：`<List each={items()} keyExtractor={(a) => a.id}>{(item) => ...}</List>`（虚拟化 + 单元格复用），不要在 `Scroll` 里 `map` 几百行。行会被复用，所以 per-row 状态要放在数据里（按 id），不要在行内 `signal`。单篇文章正文这类整页内容用 `Scroll`。
@@ -77,6 +80,7 @@ ext/feedlet-store/          自有 Rust nshm：SQLite 持久化
 - 颜色只用主题 token 类：`bg-background`、`text-foreground`、`bg-card`、`text-muted-foreground`、`border-border`、`bg-primary`、`text-primary-foreground` 等（token 定义在 `nsh.json` 的 `theme`）。需要微调用 `dark:` 变体，**不硬编码 hex**。
 - 主题跟随系统：`setColorScheme("system" | "light" | "dark")`，当前值读 `colorScheme()`；用户的选择存进 `Storage`，启动时应用。`TextView` 默认就用主题 token；内联 `<span style="color:...">` 可用 `classes={{ textStyle: "dark:text-foreground" }}` 拉回主题色。
 - 简约优先：单列、留白、清晰的字号层级（标题/正文/次要信息）。不加装饰性渐变、重阴影、无意义动画；过渡控制在 200ms 内，优先用 `motion` 预设。
+- UI 参考：`design-feedlet/` 是 AI Studio 生成的 React/Web 原型（三栏布局、智能视图、阅读排版等），只借鉴交互与视觉层级，不搬实现；原型到 nsh 的映射与冲突裁决见 `docs-ai/002-design-feedlet-ui-reference/000-plan.md`。
 
 ## 数据与离线
 
@@ -118,6 +122,16 @@ article_fts(...)  -- FTS5 虚表：title / summary / body，由触发器同步�
 - 断言与交互：`app.texts()`、`app.press("text:添加" | "id:add-feed")`、`app.type(...)`、`app.waitFor(...)`；需要精确定位时给视图加 `testID`。
 - Rust 侧用 `cargo test` 测 SQLite 建表、增删改查、去重和迁移；`nsh test` 会连同 Rust 测试一起跑。
 - 至少覆盖：添加订阅源、解析样例 feed（`src/rss/fixtures/`）、按分类过滤、打开文章、断网时读缓存。
+
+### Android 真机 UI 自动化（sim-use）
+
+Linux 上已装 Android-only 的 `sim-use`（`~/.local/bin/sim-use`），agent skill 在 `~/.agents/skills/sim-use/`，Swift 工具链在 `~/.local/share/swift/swift-6.4.3-RELEASE-ubi10/`（运行时依赖，勿删）。Linux 版没有 iOS / `viewer` / 录屏 / `init`，所有动词都要带 `--device <serial>`。
+
+- 设备：`adb devices` 确认连接并解锁；首次或换设备后 `sim-use android init --device <serial>` 装桥接 APK、开无障碍服务。完整检查用 `python3 ~/.agents/skills/sim-use/scripts/preflight.py --device <serial>`。
+- observe → act → verify：`sim-use ui --device <serial>` 读界面树和 `@N` 别名 → `sim-use tap @N --device <serial>` → 再 `sim-use ui` 验证。`@N` 只对最近一次 `ui` 快照有效，中间再调 `ui` 就要重读；稳定选择器用 `#id` / `--label "..."`，坐标是最后手段。
+- 常用：`sim-use type "..."`、`sim-use button back`、`sim-use swipe`、`sim-use screenshot`（都加 `--device`）；`--json` 返回统一 envelope，便于断言。
+- 定位：用于 `nsh run --target android` 后验证 `com.effort.feedlet` 的真实界面流程；不替代 `nsh test`，headless 单测仍先跑。
+- 重建工具（一般不需要）：源码 `~/.local/src/sim-use/`；Gradle/Swift 下载需代理，`scripts/install-linux.sh --skip-bridge` 配 `SWIFT_TOOLCHAIN` 和 `PREFIX=~/.local`。
 
 ## 禁止事项
 

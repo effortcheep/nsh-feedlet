@@ -5,5 +5,10 @@
   "build": 1,
   "android": {
     "usesCleartextTraffic": true
+  },
+  "dependencies": {
+    "feedlet-store": {
+      "path": "ext/feedlet-store"
+    }
   }
 }

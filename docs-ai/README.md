@@ -13,3 +13,4 @@ feedlet 的产品与架构决策记录，不是任务日志。这里保留"为�
 | 编号 | 主题 | 状态 |
 | --- | --- | --- |
 | [001](001-mobile-sqlite-store/000-plan.md) | 移动端 SQLite 离线存储与正文渲染 | Planned |
+| [002](002-design-feedlet-ui-reference/000-plan.md) | 墨阅 UI 原型与 nsh 端设计映射 | Implemented（仅原型） |

@@ -65,13 +65,14 @@ nsh 的运行时约束决定了不能照搬 Web 方案：
 
 ## Open questions（待验证）
 
-- `rusqlite`（bundled feature）能否顺利编译到 iOS/Android 目标并随 `nsh package` 打包；先做最小 spike。
 - `com.effort.feedlet` 是否已在 App Store Connect / Play Console 被占用，尚未实际查重。
 - 文章保留策略（按数量、按时间、星标永久保留）尚未定。
-- FTS5 `tokenize="trigram"` 所需的 SQLite 版本是否在 bundled 依赖中满足，随 spike 验证。
+- `nsh package --target android` 的正式打包尚未跑（本次只验证了 `nsh run --target android` 的开发宿主）。
+- native module 的安全异步封装方式尚未定（见 004 的 panic 记录）。
 - OPML 导入 / 导出已明确首版不做，后续再做时再开 amendment。
 
 ## Amendments
 
 - Updated 2026-12-07: 归档 app id、刷新、图片、删除源、分页、无障碍、http 等决策 — see [002-scope-decisions.md](002-scope-decisions.md)
 - Updated 2026-12-07: 确定导航方案与首版 FTS5 全文检索，OPML 延后，并修正图片所需的 `fs.read` 能力说明 — see [003-navigation-search.md](003-navigation-search.md)
+- Updated 2026-12-07: Android 设备 spike 验证 rusqlite、dataDir 与 trigram；修正 Rust 侧 `data_dir()` / `blocking` 的用法 — see [004-android-spike.md](004-android-spike.md)
