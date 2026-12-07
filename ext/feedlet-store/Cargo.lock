@@ -411,9 +411,12 @@ dependencies = [
 name = "feedlet-store"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "nsh-base",
  "nsh-core",
  "rusqlite",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

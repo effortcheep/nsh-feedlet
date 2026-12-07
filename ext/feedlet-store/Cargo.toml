@@ -10,3 +10,6 @@ publish = false
 nsh-core = "0.8.1"
 nsh-base = "0.8.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
+serde_json = "1"
+base64 = "0.23"
+sha2 = "0.11"

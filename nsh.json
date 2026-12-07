@@ -6,6 +6,11 @@
   "android": {
     "usesCleartextTraffic": true
   },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "fs": { "read": ["${dataDir}"] },
+    "openUrl": { "schemes": ["https", "http", "mailto"] }
+  },
   "dependencies": {
     "feedlet-store": {
       "path": "ext/feedlet-store"
