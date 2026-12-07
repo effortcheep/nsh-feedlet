@@ -1,6 +1,9 @@
 {
   "name": "feedlet",
-  "id": "com.example.feedlet",
+  "id": "com.effort.feedlet",
   "version": "1.0.0",
-  "build": 1
+  "build": 1,
+  "android": {
+    "usesCleartextTraffic": true
+  }
 }

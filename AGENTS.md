@@ -5,8 +5,11 @@
 feedlet 是一个 RSS 阅读器：用户自己添加订阅源 URL，按分类整理，离线阅读，文章正文可能含 Markdown。
 界面追求简约，暗黑模式是一等公民（跟随系统 + 手动切换）。
 
-技术栈：Native Shell（[nsh](https://github.com/longbridge/nsh)）的 TSX 应用，跑在 QuickJS + 原生 Rust 运行时上。
+技术栈：Native Shell（[nsh](https://github.com/longbridge/nsh)）的 **mixed 应用**——TSX 负责 UI，自有 Rust nshm 负责 SQLite 持久化。跑在 QuickJS + 原生 Rust 运行时上。
+**只发布到 iOS / Android，不做 Web、桌面、TUI 目标**：不需要 Web 兜底，`process.dataDir` 在手机上始终可用。
 **没有 React，没有 npm 依赖，没有 `node_modules`**：组件、响应式和工具模块都由 `nsh` 提供。
+
+app id 固定为 `com.effort.feedlet`（iOS bundle id / Android application id 共用）。它决定 `Storage` 与 `dataDir` 的命名空间，上线后不要改。
 
 ## 版本控制：jj
 
@@ -26,75 +29,103 @@ feedlet 是一个 RSS 阅读器：用户自己添加订阅源 URL，按分类整
 
 | 目的 | 命令 |
 |---|---|
-| 热重载开发 | `nsh dev`；换平台用 `nsh run --target web\|android\|ios\|gpui\|tui` |
-| 类型检查 | `nsh check`（首次会下载 TypeScript 7） |
-| 测试 | `nsh test`（headless，跑所有 `*.test.tsx`） |
-| 构建字节码 | `nsh build` |
-| 打包 | `nsh package --target <target>` |
+| 热重载开发 | `nsh dev` |
+| 手机运行 | `nsh run --target ios` 或 `nsh run --target android` |
+| 类型检查 | `nsh check`（TS 检查 + `cargo check`，首次会下载 TypeScript 7） |
+| 测试 | `nsh test`（headless 跑所有 `*.test.tsx` + 各 Rust crate 的 `cargo test`） |
+| 构建 | `nsh build` |
+| 打包 | `nsh package --target ios\|android` |
 
 改完代码至少跑 `nsh check` 和 `nsh test`。
 
 ## 目录
 
 ```
-App.tsx          入口：mount 与顶层布局，不放业务逻辑
-nsh.json         name / id / version / build、tailwind 主题、capabilities
-App.test.tsx     测试（nsh/test）
-src/screens/     页面（列表、订阅源管理、文章阅读、设置）
-src/components/  可复用 UI
-src/store/       signal 状态、持久化、分类
-src/rss/         feed 抓取与 XML 解析
-.nsh/            生成物：不要手改（types、out、开发宿主）
+App.tsx                     入口：mount 与顶层布局，不放业务逻辑
+nsh.json                    name / id / version / build、theme、capabilities、dependencies
+nsh.lock                    nsh add / upgrade 维护的依赖锁，入库
+App.test.tsx                测试（nsh/test）
+src/screens/                页面（列表、订阅源管理、文章阅读、设置）
+src/components/             可复用 UI
+src/store/                  TSX 侧：signal 状态 + 对 Rust store 的薄封装
+src/rss/                    feed 抓取与 XML 解析
+src/rss/fixtures/           测试用样例 feed
+ext/feedlet-store/          自有 Rust nshm：SQLite 持久化
+  ├── Cargo.toml            rusqlite 等依赖
+  └── src/lib.rs            #[native_module("feedlet-store")] 注册模块
+.nsh/                       生成物：不要手改（types、out、开发宿主）
 ```
 
-`.nsh/` 和 `target/` 不入库。
+`.nsh/` 和 `target/` 不入库；`nsh.lock` 入库。
 
 ## nsh 写法约定
 
-- 导入：核心来自 `"nsh"`（`View`、`Text`、`Scroll`、`List`、`signal`、`Storage`…）；基础组件来自 `"nsh/base"`（`NavStack`、`TextView`、`Button`、`Dialog`、`Switch`…）；平台专属 API 来自 `"nsh/mobile"` / `"nsh/desktop"`；文案来自 `"nsh/i18n"`。
+- 导入：核心来自 `"nsh"`（`View`、`Text`、`Scroll`、`List`、`signal`、`Storage`…）；基础组件来自 `"nsh/base"`（`NavStack`、`TextView`、`Button`、`Dialog`、`Switch`…）；手机 API 来自 `"nsh/mobile"`；文案来自 `"nsh/i18n"`；数据库调用来自 `"feedlet-store"`。不用 `nsh/desktop`。
+- mixed 边界：`#[native_module("feedlet-store")]` 注册模块，`#[module]` 暴露方法，DB 工作放进 `blocking(...)`，TSX 侧只经一小组 JSON 方法调用（如 `Store.request(route, json)`）。`nsh.json` 里用 `"dependencies": { "feedlet-store": { "path": "ext/feedlet-store" } }`，生成的 `.nsh/types/feedlet-store.d.ts` 不要手改。接口保持小而窄，不要在 TSX 里写 SQL。
 - 响应式用 `signal` / `computed` / `effect` / `resource` / `context`，**没有 hooks**（不要写 `useState`）。signal 是函数：读 `count()`，写 `count.set(1)` 或 `count.update(n => n + 1)`。
 - `View` 相当于 div，`Text` 相当于文本节点；样式用 Tailwind class（nsh 原生解析，无浏览器），复杂样式用 `style`。
 - 长列表用 `List`：`<List each={items()} keyExtractor={(a) => a.id}>{(item) => ...}</List>`（虚拟化 + 单元格复用），不要在 `Scroll` 里 `map` 几百行。行会被复用，所以 per-row 状态要放在数据里（按 id），不要在行内 `signal`。单篇文章正文这类整页内容用 `Scroll`。
-- Markdown 正文用 `nsh/base` 的 `TextView`：`<TextView markdown={content} onLinkPress={...} />`，自带排版并跟随主题。不要自己写 Markdown 渲染器。
-- 导航用 `createNavStack` + `NavStack` + `NavPage`（`nsh/base`）。没有路由库：栈的 routes 数组就是状态。
-- 平台差异：`platform.os`、`platform.select`，或 `ios={{}}` / `android={{}}` / `web={{}}`；安全区用 `safe-area-inset-*` class 或 `safeArea()`。
-- 网络：全局 `fetch`（Node 风格的 `Response`）。**没有 `document`、`DOMParser`、`XMLHttpRequest`**：RSS/Atom 的 XML 必须自己解析（`TextDecoder` + 手写 tokenizer/状态机，或严谨的正则），代码放 `src/rss/`。
-- 存储：`Storage.getItem/setItem`（异步、只存字符串、整个应用上限 5 MB）放配置与索引；文章正文等大内容用 `fs/promises` 写到 `${dataDir}`（单文件 ≤ 8 MB），`nsh.json` 里需要 `capabilities.fs` 授权。
-- 抓取请求受 `nsh.json` 的 `capabilities` 约束：订阅源是用户自己填的任意 URL，因此 `network.hosts` 用 `["*"]`，不要写死白名单。
+- Markdown 与 HTML 正文都用 `nsh/base` 的 `TextView`：`<TextView markdown={content} onLinkPress={...} />` 或 `<TextView html={content} onLinkPress={...} />`。它内部完成 CommonMark/GitHub 扩展、表格、公式、内嵌 HTML 的原生渲染，自带排版并跟随主题 token；**不要自己写 Markdown 渲染器，也不要把 HTML 转成 Markdown**。渲染前只做清洗：把相对 `href` / `src` 按文章 URL 补成绝对地址，去掉页面导航等杂质；明暗成对图片按 `colorScheme()` 选一张。链接用 `links="open"` 或在 `onLinkPress` 里自己 `openUrl`。
+- 导航用 `createNavStack` + `NavStack` + `NavPage`（`nsh/base`），没有路由库，routes 数组就是状态。顶层用 `nsh/mobile` 的 `TabBar`：`阅读` / `订阅` / `设置` 三个 tab，星标做成阅读页筛选项。全局一个 `NavStack`，切 tab 时用 `setRoutes([该 tab 根 route])`；route 只带 `id` / `filter`，不带 article 对象，页面按 id 从 store 读数据。页面在栈里保持挂载，pop 后局部状态消失，要保留的东西放全局 signal 或 SQLite。添加/删除订阅源用 `Dialog` / `Sheet`，不进栈；Android 返回键先关弹层再 `pop`。全局 signal 只放 `activeTab` / `listFilter` / `theme`，临时输入和弹层开关放页面局部 signal。
+- 平台差异：只用 `platform.os`（`"ios" | "android"`）、`platform.select` 和 `ios={{}}` / `android={{}}`；**不写 `web={{}}` 分支**。安全区用 `safe-area-inset-*` class 或 `safeArea()`。
+- 网络：全局 `fetch`（Node 风格的 `Response`）。**没有 `document`、`DOMParser`、`XMLHttpRequest`**：RSS/Atom/RDF 的 XML 必须自己解析（`TextDecoder` + 手写 tokenizer/状态机，或严谨的正则），代码放 `src/rss/`。字段缺失、编码错误、非法日期都不能让整次刷新失败。
+- 存储：文章、订阅源、分类、已读/星标全部在 Rust 侧 SQLite；TSX 的 `Storage`（异步、只存字符串、上限 5 MB）只放主题选择等极小的偏好。**不要用 `fs/promises`**：它在 iOS/Android 上抛 `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`。Rust 侧直接用宿主给的 `data_dir()`（`process.dataDir` 是它的 TSX 视图）。
+- `nsh.json`：app id 用 `com.effort.feedlet`；`capabilities.network.hosts` 用 `["*"]`（用户自定义源和正文图片）；外链用 `openUrl.schemes` 放行 `https/http/mailto`。正文图片下载到本地后要展示，需 `capabilities.fs.read: ["${dataDir}"]`，但 **TSX 仍不用 `fs/promises`**（它在 iOS/Android 上不可用）。支持用户填 `http://` 源，Android 配 `android.usesCleartextTraffic: true`。
 
 ## 暗黑模式与视觉
 
 - 颜色只用主题 token 类：`bg-background`、`text-foreground`、`bg-card`、`text-muted-foreground`、`border-border`、`bg-primary`、`text-primary-foreground` 等（token 定义在 `nsh.json` 的 `theme`）。需要微调用 `dark:` 变体，**不硬编码 hex**。
-- 主题跟随系统：`setColorScheme("system" | "light" | "dark")`，当前值读 `colorScheme()`；用户的选择存进 `Storage`，启动时应用。
+- 主题跟随系统：`setColorScheme("system" | "light" | "dark")`，当前值读 `colorScheme()`；用户的选择存进 `Storage`，启动时应用。`TextView` 默认就用主题 token；内联 `<span style="color:...">` 可用 `classes={{ textStyle: "dark:text-foreground" }}` 拉回主题色。
 - 简约优先：单列、留白、清晰的字号层级（标题/正文/次要信息）。不加装饰性渐变、重阴影、无意义动画；过渡控制在 200ms 内，优先用 `motion` 预设。
 
 ## 数据与离线
 
-建议的数据形状（放在 `src/store/`）：
+SQLite 是唯一数据源（`ext/feedlet-store`），不再做 Storage 分片或 LRU。TSX 内存里仍用这些形状：
 
 ```ts
 Feed    { id, url, title, siteUrl?, folderId?, lastFetchedAt?, etag?, lastModified?, error? }
 Folder  { id, name, order }
-Article { id, feedId, guid, title, link, publishedAt, summary, content?, read, starred }
+Article { id, feedId, guid, title, link, publishedAt, summary, sourceKind, read, starred }
 ```
 
-- 去重靠稳定 `id`：优先 feed 的 `guid`/`id`，其次 `link`，最后标题 + 日期的 hash。重复刷新不能产生重复文章。
+建议表结构（正文单独一张表，列表查询不要把几十 KB 正文拖出来）：
+
+```sql
+feeds(id TEXT PRIMARY KEY, url, title, site_url, folder_id,
+      etag, last_modified, last_fetched_at, error)
+folders(id TEXT PRIMARY KEY, name, sort_order)
+articles(id TEXT PRIMARY KEY, feed_id, guid, title, link, published_at,
+         summary, source_kind, read, starred)
+article_bodies(id TEXT PRIMARY KEY, body TEXT)  -- 原始 HTML 或 Markdown，按 source_kind 决定传给 TextView 的 prop
+article_fts(...)  -- FTS5 虚表：title / summary / body，由触发器同步，支持中文子串检索
+```
+
+- 去重靠稳定 `id`：优先 feed 的 `guid`/`id`，其次 `link`，最后标题 + 日期的 hash。重复刷新不能产生重复文章；用 `INSERT ... ON CONFLICT DO UPDATE`，不要先删后插。
 - 条件请求：保存并发送 `If-None-Match` / `If-Modified-Since`，`304` 时保持数据不变。
-- 离线：抓取时把正文落盘，阅读页优先读本地；网络失败静默降级到缓存，只在该订阅源上标记错误，不弹全局报错。
-- `Storage` 只有 5 MB：条目按 key 分片（如 `articles:<feedId>:<page>`），不要用一个键存全部文章。
-- 解析要容错：RSS 2.0 / Atom / RDF 都可能遇到，字段缺失、编码错误、非法日期都不能让整次刷新失败。
-- 启动即可用：首帧必须能只靠本地数据渲染出订阅源和文章列表。
+- 正文抓取：很多 feed（例如 Atom 的 `<content src="..."/>`）只给摘要，正文要按文章链接二次请求；打开文章时懒抓并写回 `article_bodies`，失败就只显示摘要，不弹全局报错。
+- 刷新时机：启动后刷新一次，之后靠手动下拉刷新；不依赖后台定时刷新（`lifecycle()` 进入 `background` 时暂停工作）。每个 feed 的抓取结果在一个事务里写入，避免并发写脏数据。
+- 图片：正文图片由 Rust store 下载到 `${dataDir}`，并把 HTML 中的相对/远程 `src` 改写为绝对本地路径，断网时也能看图。
+- 离线：网络失败静默降级到 SQLite 缓存，只在该订阅源上标记 `error`。启动只从本地库 hydrate 订阅源和文章列表，不等网络。
+- 删除订阅源：UI 提供选择项，**默认只删订阅源、保留文章**；用户明确选择"同时删除文章"时才删。
+- 列表与查询：DB 接口支持按 feed/文件夹/未读过滤、`publishedAt` 排序和 keyset 分页，正文按需从 `article_bodies` 取；不要在 TSX 里 `SELECT *` 全表 `filter`。
+- 迁移：首版用 `PRAGMA user_version` 管理 schema 版本。
+- 搜索：首版做全文检索，用 FTS5 虚表 + 触发器同步 `articles` / `article_bodies`，按 `bm25()` 排序后只回查 id 再取文章；中文/长句用 `tokenize="trigram"` 支持子串匹配（需 spike 验证 bundled SQLite 版本支持）。OPML 导入/导出首版不做。
+- 状态只在 SQLite 里存一份；`Storage` 里的主题偏好不要同步进数据库。
 
 ## 测试
 
-- 用 `nsh/test`：`const app = await open("./App.tsx", { storage: {...}, network: ... })` 预置存储、桩掉网络。
+- TSX 侧用 `nsh/test`：`const app = await open("./App.tsx", { storage: {...}, network: ... })` 预置偏好、桩掉网络；原生 store 用 `await app.fake("feedlet-store", "request", [route, json])` 桩掉。
 - 断言与交互：`app.texts()`、`app.press("text:添加" | "id:add-feed")`、`app.type(...)`、`app.waitFor(...)`；需要精确定位时给视图加 `testID`。
-- 至少覆盖：添加订阅源、解析样例 feed（放 `src/rss/fixtures/`）、按分类过滤、打开文章、断网时读缓存。
+- Rust 侧用 `cargo test` 测 SQLite 建表、增删改查、去重和迁移；`nsh test` 会连同 Rust 测试一起跑。
+- 至少覆盖：添加订阅源、解析样例 feed（`src/rss/fixtures/`）、按分类过滤、打开文章、断网时读缓存。
 
 ## 禁止事项
 
 - 不引入 React / React DOM，也不用依赖浏览器 API 的 npm 包。
-- 不手改 `.nsh/` 下的文件，不改 `tsconfig.json` 的 `extends`。
+- 不把项目做成 Web / 桌面目标，不写 `web={{}}`、`nsh/desktop` 或 Web 兜底存储。
+- 不用 TSX 的 `fs/promises`，不按 5 MB 限额设计文章缓存，不在两端重复存同一份状态。
+- 不依赖后台刷新，不在离线时做重试风暴；删除订阅源不默认删文章。
+- 不手改 `.nsh/` 下的文件，不改 `tsconfig.json` 的 `extends`，不在 TSX 里写 SQL。
 - 不在 `App.tsx` 里堆业务逻辑；不在渲染函数里直接发请求（用 `resource` 或显式 `effect`）。
 - 不提交密钥、token、个人订阅源列表。
 - 不为了"更好看"引入与简约风格冲突的装饰元素。
@@ -103,5 +134,8 @@ Article { id, feedId, guid, title, link, publishedAt, summary, content?, read, s
 
 - 文档：https://nsh.dev/docs ｜ 中文：https://nsh.dev/zh-CN/docs
 - 全站索引（给 agent 用）：https://nsh.dev/llms.txt
+- mixed 与 nshm：https://nsh.dev/docs/nshm.md ｜ Rust：https://nsh.dev/docs/rust.md
+- 数据目录与 SQLite 的说明：https://nsh.dev/docs/device-and-environment.md#the-apps-data-directory
+- TextView：https://nsh.dev/elements/text-view.md
 - 组件：https://nsh.dev/elements ｜ API：https://nsh.dev/modules
-- 类型以 `.nsh/types/nsh/*.d.ts` 为准；文档与类型不一致时信类型。
+- 类型以 `.nsh/types/nsh/*.d.ts` 和生成的 `.nsh/types/feedlet-store.d.ts` 为准；文档与类型不一致时信类型。
