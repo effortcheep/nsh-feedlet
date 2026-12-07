@@ -124,9 +124,10 @@ export async function mapWithConcurrency<T, R>(
 }
 
 /**
- * Download the remote images of an article body and rewrite their `src` to the
- * absolute local path returned by the Rust store. Failed images keep their
- * original URL so the reader still renders something when offline.
+ * Download the images of an article body and rewrite their `src` to the
+ * absolute local path the Rust store returns. Only `<img>` sources count:
+ * scripts and other `src=` attributes are not images. Failed images keep
+ * their original URL so the reader still shows something when offline.
  */
 export async function cacheArticleImages(
   html: string,
@@ -136,10 +137,13 @@ export async function cacheArticleImages(
 ): Promise<string> {
   if (!html) return html;
   const found = new Map<string, string>();
-  const pattern = /\b(src)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(html)) !== null) {
-    const value = match[3] ?? match[4] ?? match[5] ?? "";
+  const img = /<img\b[^>]*>/gi;
+  const srcAttr = /\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i;
+  let tag: RegExpExecArray | null;
+  while ((tag = img.exec(html)) !== null) {
+    const attr = srcAttr.exec(tag[0]);
+    if (!attr) continue;
+    const value = attr[2] ?? attr[3] ?? attr[4] ?? "";
     if (!value || /^(data:|blob:|file:|asset:)/i.test(value)) continue;
     let resolved: string;
     try {
@@ -149,22 +153,26 @@ export async function cacheArticleImages(
     }
     if (/^https?:/i.test(resolved)) found.set(resolved, value);
   }
+
   const urls = [...found.keys()];
   const cached = await mapWithConcurrency(urls, concurrency, async (url) => {
     try {
       const image = await fetchImageBase64(url);
+      if (!/^image\//i.test(image.mime)) return url;
       const saved = saveImage(url, image.base64, image.mime);
       return saved?.path ?? url;
     } catch {
       return url;
     }
   });
+
   let result = html;
   urls.forEach((url, index) => {
     const local = cached[index]!;
     if (local === url) return;
-    result = result.split(`"${found.get(url)}"`).join(`"${local}"`);
-    result = result.split(`'${found.get(url)}'`).join(`'${local}'`);
+    const original = found.get(url)!;
+    result = result.split(`"${original}"`).join(`"${local}"`);
+    result = result.split(`'${original}'`).join(`'${local}'`);
   });
   return result;
 }

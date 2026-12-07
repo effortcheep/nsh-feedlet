@@ -7,9 +7,125 @@
     "usesCleartextTraffic": true
   },
   "capabilities": {
-    "network": { "hosts": ["*"] },
-    "fs": { "read": ["${dataDir}"] },
-    "openUrl": { "schemes": ["https", "http", "mailto"] }
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http",
+        "mailto"
+      ]
+    }
+  },
+  "tailwind": {
+    "fontFamily": {
+      "serif": "serif"
+    },
+    "radius": {
+      "md": 6,
+      "lg": 8,
+      "xl": 12
+    }
+  },
+  "theme": {
+    "cssVars": {
+      "theme": {
+        "radius": "6px",
+        "font-serif": "serif"
+      },
+      "light": {
+        "background": "#FAF9F6",
+        "foreground": "#18181B",
+        "body": "#3F3F46",
+        "muted": "#F0EDE6",
+        "muted-foreground": "#71717A",
+        "faint": "#A1A1AA",
+        "border": "#E6E3DC",
+        "hairline": "#ECEAE4",
+        "primary": "#0F4C81",
+        "primary-foreground": "#FAF9F6",
+        "star": "#D97706",
+        "danger": "#DC2626",
+        "danger-foreground": "#FFFFFF",
+        "sidebar": "#F3F1EC",
+        "sidebar-foreground": "#3F3F46",
+        "sidebar-border": "#E6E3DC",
+        "sidebar-accent": "#E6E2D9",
+        "sidebar-accent-foreground": "#18181B",
+        "sidebar-primary": "#18181B",
+        "sidebar-primary-foreground": "#FAF9F6",
+        "hover": "#EAE7DF",
+        "row-hover": "#F4F2EC",
+        "selected": "#EFECE5",
+        "chip": "#F0EDE6",
+        "field": "#FFFFFF",
+        "field-border": "#D4D0C7",
+        "code": "#EFEDE8",
+        "quote": "#F3F1EC",
+        "card": "#FAF9F6",
+        "card-foreground": "#18181B",
+        "popover": "#FAF9F6",
+        "popover-foreground": "#18181B",
+        "accent": "#E6E2D9",
+        "accent-foreground": "#18181B",
+        "ring": "#0F4C81",
+        "input": "#D4D0C7",
+        "destructive": "#DC2626",
+        "secondary": "#F3F1EC",
+        "secondary-foreground": "#3F3F46",
+        "prose": "#27272A"
+      },
+      "dark": {
+        "background": "#111214",
+        "foreground": "#F4F4F1",
+        "body": "#C4C4BE",
+        "muted": "#18191C",
+        "muted-foreground": "#8E8E8A",
+        "faint": "#8E8E8A",
+        "border": "#24262B",
+        "hairline": "#1F2126",
+        "primary": "#7AB3E6",
+        "primary-foreground": "#111214",
+        "star": "#D97706",
+        "danger": "#F87171",
+        "danger-foreground": "#111214",
+        "sidebar": "#16171A",
+        "sidebar-foreground": "#B4B4AE",
+        "sidebar-border": "#24262B",
+        "sidebar-accent": "#23252A",
+        "sidebar-accent-foreground": "#F4F4F1",
+        "sidebar-primary": "#F4F4F1",
+        "sidebar-primary-foreground": "#111214",
+        "hover": "#1E2025",
+        "row-hover": "#16171B",
+        "selected": "#1C1E22",
+        "chip": "#18191C",
+        "field": "#111214",
+        "field-border": "#32343B",
+        "code": "#1F2126",
+        "quote": "#18191C",
+        "card": "#16171A",
+        "card-foreground": "#F4F4F1",
+        "popover": "#18191C",
+        "popover-foreground": "#F4F4F1",
+        "accent": "#23252A",
+        "accent-foreground": "#F4F4F1",
+        "ring": "#7AB3E6",
+        "input": "#32343B",
+        "destructive": "#F87171",
+        "secondary": "#16171A",
+        "secondary-foreground": "#C4C4BE",
+        "prose": "#DCDBD6"
+      }
+    }
   },
   "dependencies": {
     "feedlet-store": {

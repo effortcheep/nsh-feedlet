@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Planned |
+| **Status** | Implemented（数据层与 UI 已落地；打包 / iOS / 异步封装仍待验证） |
 | **Anchor date** | 2026-12-07 |
 | **Primary PRs** | 无（本仓库用 jj，暂无远端 PR） |
 | **Related** | `AGENTS.md`，https://nsh.dev/docs/nshm.md ，https://nsh.dev/docs/device-and-environment.md ，https://nsh.dev/elements/text-view.md |
@@ -76,3 +76,4 @@ nsh 的运行时约束决定了不能照搬 Web 方案：
 - Updated 2026-12-07: 归档 app id、刷新、图片、删除源、分页、无障碍、http 等决策 — see [002-scope-decisions.md](002-scope-decisions.md)
 - Updated 2026-12-07: 确定导航方案与首版 FTS5 全文检索，OPML 延后，并修正图片所需的 `fs.read` 能力说明 — see [003-navigation-search.md](003-navigation-search.md)
 - Updated 2026-12-07: Android 设备 spike 验证 rusqlite、dataDir 与 trigram；修正 Rust 侧 `data_dir()` / `blocking` 的用法 — see [004-android-spike.md](004-android-spike.md)
+- Updated 2026-12-07: 数据层完整实现并通过 15 项测试 — see [005-data-layer-implementation.md](005-data-layer-implementation.md)

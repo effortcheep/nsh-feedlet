@@ -67,9 +67,23 @@ design-feedlet/             独立 git 的 React UI 原型（墨阅）：仅作�
 - 已验证的坑（2026-12-07 Android spike）：native module 里调 Rust 的 `data_dir()` 会触发 `no reactive runtime`；改由 TSX 读 `process.dataDir` 并作为参数传入。`blocking(...)` 的异步结果再写 signal/resource 也会触发同一 panic，当前 spike 用同步方法；正式异步封装还需再验证。
 - 响应式用 `signal` / `computed` / `effect` / `resource` / `context`，**没有 hooks**（不要写 `useState`）。signal 是函数：读 `count()`，写 `count.set(1)` 或 `count.update(n => n + 1)`。
 - `View` 相当于 div，`Text` 相当于文本节点；样式用 Tailwind class（nsh 原生解析，无浏览器），复杂样式用 `style`。
+- 图标颜色必须写成绑定：`style={{ tintColor: toneColor(...) }}` 里调用读 `colorScheme()` 和 `token()` 的函数，**不要**在组件体里算好颜色再传（组件只运行一次，算好的颜色不会跟随明暗切换）。
+- 图标是 lucide 的本地 SVG：`assets/icons/*.svg`（lucide-static，ISC，见 `assets/licenses/ISC-Lucide.txt`），`src/components/Icon` 用静态 import + `<Image tintColor>` 渲染，`tone` 映射到主题 token、渲染时读 `colorScheme()` 跟随明暗。`star-filled.svg` 是唯一的填充变体（`filled` 时使用）。需要新图标就从 lucide-static 取 SVG 放进 `assets/icons/` 并在 `Icon.tsx` 的映射里登记，不要用文字或 emoji 代替。
 - 长列表用 `List`：`<List each={items()} keyExtractor={(a) => a.id}>{(item) => ...}</List>`（虚拟化 + 单元格复用），不要在 `Scroll` 里 `map` 几百行。行会被复用，所以 per-row 状态要放在数据里（按 id），不要在行内 `signal`。单篇文章正文这类整页内容用 `Scroll`。
+- 正文 HTML 在渲染前要经过 `src/rss/extract.ts` 的 `normalizeCodeBlocks`：Jekyll/Rouge 把代码块写成「行号 + 代码」的两列表格，必须重写成单个 `<pre><code class="language-…">`，否则 `TextView` 会当表格渲染（旧缓存也在渲染时兜底处理）。`TextView` 会按语言自动做语法高亮，不要自己写高亮器。
+- 正文里的图片用 `TextView` 的 `onImagePress` 打开全屏查看器：`src/components/ImageViewer`（`imageViewer` signal 在 `src/state.ts`，由 `Main` 在根层渲染；黑底、`contain` 适配、`Scroll` 支持双指缩放、点按或返回关闭）。新增覆盖层一律照这个模式：状态放 `state.ts`、由 `Main` 在根层渲染、`BackHandler` 优先关闭它。
 - Markdown 与 HTML 正文都用 `nsh/base` 的 `TextView`：`<TextView markdown={content} onLinkPress={...} />` 或 `<TextView html={content} onLinkPress={...} />`。它内部完成 CommonMark/GitHub 扩展、表格、公式、内嵌 HTML 的原生渲染，自带排版并跟随主题 token；**不要自己写 Markdown 渲染器，也不要把 HTML 转成 Markdown**。渲染前只做清洗：把相对 `href` / `src` 按文章 URL 补成绝对地址，去掉页面导航等杂质；明暗成对图片按 `colorScheme()` 选一张。链接用 `links="open"` 或在 `onLinkPress` 里自己 `openUrl`。
-- 导航用 `createNavStack` + `NavStack` + `NavPage`（`nsh/base`），没有路由库，routes 数组就是状态。顶层用 `nsh/mobile` 的 `TabBar`：`阅读` / `订阅` / `设置` 三个 tab，星标做成阅读页筛选项。全局一个 `NavStack`，切 tab 时用 `setRoutes([该 tab 根 route])`；route 只带 `id` / `filter`，不带 article 对象，页面按 id 从 store 读数据。页面在栈里保持挂载，pop 后局部状态消失，要保留的东西放全局 signal 或 SQLite。添加/删除订阅源用 `Dialog` / `Sheet`，不进栈；Android 返回键先关弹层再 `pop`。全局 signal 只放 `activeTab` / `listFilter` / `theme`，临时输入和弹层开关放页面局部 signal。
+- 从阅读页返回列表时清空 `selectedArticleId`（返回按钮和 Android 返回都要），不要留下持久的选中高亮；点击时要有短暂的高亮反馈：列表行在 `onPressDown` / `onPress` 里写 `pressedArticleId`，`onPressUp` 或短定时器清除，宽屏双栏的持久选中态另算。`TextView` 的 inline `code` **不要加 padding**：换行时会在行尾留下一个空的灰色小块，只保留背景色即可。
+- 布局与导航照 `design-feedlet/` 原型 1:1 还原：**没有 TabBar、没有 NavStack**。一个 `Main` 外壳按宽度渲染三块：`Sidebar`（≥1024pt）、`ArticleList`（宽度 330pt，手机全宽）、`ReaderPane`；手机上是抽屉（272pt）+ 列表/阅读二选一。断点用 `windowSize().width`。弹层（添加订阅、管理订阅源）是绝对定位的卡片覆盖层，不进栈；Android 返回键用 `BackHandler.on("press")` 依次关闭弹层、抽屉、阅读页。
+- 组件**只运行一次**：任何跟随状态变化的内容都必须写成在 JSX 里调用函数的表达式（`{visibleArticles().length}`、`class={active() ? … : …}`、`inside={<If when={selectedArticle()}>}`），不要把 signal 读进局部变量再传下去；需要跟着变化的子树用 `<If when={…}>{(value) => …}</If>` 的访问器子节点。
+- 已踩过的坑（改 UI 前先看）：
+  - `style` 里的 `lineHeight` / `letterSpacing` 是**点值**，不是倍数；要按 `fontSize × 倍数` 算。
+  - 一个图标若由多个 SVG 元素组成，必须每个元素单独 `Path2D` 绘制，否则相对路径命令会接在上一段末尾。
+  - Android 只为系统 `serif` 家族回退到中文衬线字体；注册的拉丁衬线字体回退到无衬线，所以 `font-serif` 用系统 `serif`。
+  - 弹层要留 `pb-[env(keyboard-inset-height)]`；`env()` 不能嵌套在 `calc()` 的另一个 `env()` 里。未知 class 只在构建日志里警告（`nsh check` 不报）。
+  - 侧栏、列表这类可长可短的区域用 `Scroll` 包住，横屏或窄高时不会盖住底部操作条。
+  - `TextView` 给列表条目文本套了段落边距：`listMarker.marginTop` 要和段落上边距对齐，`listItem` 用负边距抵掉一份段落边距，序号才不会单独占一行。
+  - 抓取网页正文要经过 `src/rss/extract.ts` 的评分提取，不能直接把整页 HTML 存进库。
 - 平台差异：只用 `platform.os`（`"ios" | "android"`）、`platform.select` 和 `ios={{}}` / `android={{}}`；**不写 `web={{}}` 分支**。安全区用 `safe-area-inset-*` class 或 `safeArea()`。
 - 网络：全局 `fetch`（Node 风格的 `Response`）。**没有 `document`、`DOMParser`、`XMLHttpRequest`**：RSS/Atom/RDF 的 XML 必须自己解析（`TextDecoder` + 手写 tokenizer/状态机，或严谨的正则），代码放 `src/rss/`。字段缺失、编码错误、非法日期都不能让整次刷新失败。
 - 存储：文章、订阅源、分类、已读/星标全部在 Rust 侧 SQLite；TSX 的 `Storage`（异步、只存字符串、上限 5 MB）只放主题选择等极小的偏好。**不要用 `fs/promises`**：它在 iOS/Android 上抛 `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`。Rust 侧直接用宿主给的 `data_dir()`（`process.dataDir` 是它的 TSX 视图）。
@@ -77,7 +91,9 @@ design-feedlet/             独立 git 的 React UI 原型（墨阅）：仅作�
 
 ## 暗黑模式与视觉
 
-- 颜色只用主题 token 类：`bg-background`、`text-foreground`、`bg-card`、`text-muted-foreground`、`border-border`、`bg-primary`、`text-primary-foreground` 等（token 定义在 `nsh.json` 的 `theme`）。需要微调用 `dark:` 变体，**不硬编码 hex**。
+- 颜色只用主题 token 类（token 以原型的调色板定义在 `nsh.json` 的 `theme`）：`bg-background`、`text-foreground`、`bg-sidebar`、`bg-selected`、`bg-hover`、`text-body`、`text-muted-foreground`、`text-faint`、`border-border`、`border-hairline`、`bg-primary`、`text-star`、`text-danger`、`bg-chip`、`bg-quote`、`bg-code` 等。需要微调时用 `dark:` 变体，**不硬编码 hex**。
+- 字体只有两档，由侧栏底部的 `T` 按钮全局切换并存进 `Storage`（`feedlet.font`）：`system`（系统默认，iOS SF/PingFang、Android Roboto/Noto）与 `mono`（系统等宽）。实现方式是根视图上的 `font-mono` class 绑定，子元素继承；**不要在组件里再单独写 `font-serif` / `font-mono`**（代码块例外，始终等宽）。不随包任何字体文件。
+- 异步操作要有可见反馈：耗时动作（刷新、抓取全文、离线缓存、添加订阅、立即更新）在等待期间用 `src/components/Spinner`（`loaderCircle` + `animate-spin`）替换按钮图标并禁用重复点击，文案可改成「正在…/抓取中…」；状态放 `src/state.ts`（如 `cachingArticles`、`fetchingArticleId`），并用 `try/finally` 或 `.finally()` 保证失败也复位。纯本地同步操作不要加假 loading。
 - 主题跟随系统：`setColorScheme("system" | "light" | "dark")`，当前值读 `colorScheme()`；用户的选择存进 `Storage`，启动时应用。`TextView` 默认就用主题 token；内联 `<span style="color:...">` 可用 `classes={{ textStyle: "dark:text-foreground" }}` 拉回主题色。
 - 简约优先：单列、留白、清晰的字号层级（标题/正文/次要信息）。不加装饰性渐变、重阴影、无意义动画；过渡控制在 200ms 内，优先用 `motion` 预设。
 - UI 参考：`design-feedlet/` 是 AI Studio 生成的 React/Web 原型（三栏布局、智能视图、阅读排版等），只借鉴交互与视觉层级，不搬实现；原型到 nsh 的映射与冲突裁决见 `docs-ai/002-design-feedlet-ui-reference/000-plan.md`。

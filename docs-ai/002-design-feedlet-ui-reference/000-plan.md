@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Implemented（原型已落地，仅作设计参考；nsh 端 UI 尚未按此实现） |
+| **Status** | Implemented（原型 + nsh 手机端 UI 均已落地） |
 | **Anchor date** | 2026-12-07 |
 | **Primary PRs** | 无（主仓库用 jj；原型在 `design-feedlet/` 独立 git，最新提交 `25ad5bc`） |
 | **Related** | [001-mobile-sqlite-store](../001-mobile-sqlite-store/000-plan.md)，`AGENTS.md` |
@@ -84,4 +84,7 @@
 
 ## Amendments
 
-（暂无）
+- Updated 2026-12-07: nsh 手机端 UI 按本映射实现，19 项测试通过 — see [002-ui-implementation.md](002-ui-implementation.md)
+- Updated 2026-12-07: 用户要求 1:1 还原，改为原型的三块响应式布局（去掉 TabBar/NavStack），图标用 lucide 路径 + Canvas 复刻，打包原型字体，重做主题 token — see [003-ui-fidelity.md](003-ui-fidelity.md)
+- Updated 2026-12-08: 图标改为本地 lucide SVG + `Image` tint，字体改回系统字体，异步操作补 Spinner/禁用 — see [004-icons-fonts-loading.md](004-icons-fonts-loading.md)
+- Updated 2026-12-08: 文章图片支持点按全屏查看（黑底、可缩放、点按/返回关闭） — see [005-image-viewer.md](005-image-viewer.md)

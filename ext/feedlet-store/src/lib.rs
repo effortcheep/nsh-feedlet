@@ -350,7 +350,8 @@ const FEED_COLUMNS: &str = "f.*, \
     (SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND a.read = 0) AS unread_count";
 
 const ARTICLE_COLUMNS: &str = "a.id, a.feed_id, a.guid, a.title, a.link, a.published_at, \
-    a.summary, a.source_kind, a.content_src, a.read, a.starred";
+    a.summary, a.source_kind, a.content_src, a.read, a.starred, \
+    EXISTS(SELECT 1 FROM article_bodies b WHERE b.id = a.id AND length(b.body) > 0) AS has_body";
 
 fn feed_json(row: &Row<'_>) -> Result<Value, rusqlite::Error> {
     Ok(json!({
@@ -389,6 +390,7 @@ fn article_json(row: &Row<'_>) -> Result<Value, rusqlite::Error> {
         "contentSrc": row.get::<_, Option<String>>("content_src")?,
         "read": row.get::<_, i64>("read")? != 0,
         "starred": row.get::<_, i64>("starred")? != 0,
+        "hasBody": row.get::<_, i64>("has_body")? != 0,
     }))
 }
 
@@ -440,6 +442,8 @@ fn dispatch(route: &str, body: &Value) -> Result<Value, ApiError> {
         "articles.list" => route_articles_list(args),
         "articles.get" => route_articles_get(args),
         "articles.body" => route_articles_body(args),
+        "articles.saveBody" => route_articles_save_body(args),
+        "articles.dropBody" => route_articles_drop_body(args),
         "articles.markRead" => route_mark_read(args),
         "articles.star" => route_star(args),
         "articles.remove" => route_articles_remove(args),
@@ -745,6 +749,35 @@ fn route_articles_body(args: &Args) -> Result<Value, ApiError> {
         "sourceKind": article.get("sourceKind").cloned().unwrap_or_else(|| json!("html")),
         "contentSrc": article.get("contentSrc").cloned().unwrap_or(Value::Null),
     }))
+}
+
+fn route_articles_save_body(args: &Args) -> Result<Value, ApiError> {
+    let mut conn = open_conn()?;
+    let id = required_str(args, "id")?;
+    let body = required_str(args, "body")?;
+    let source_kind = opt_str(args, "sourceKind").unwrap_or_else(|| "html".to_owned());
+    let content_src = opt_str(args, "contentSrc");
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO article_bodies (id, body) VALUES (?1, ?2)
+         ON CONFLICT(id) DO UPDATE SET body = excluded.body",
+        params![id, body],
+    )?;
+    tx.execute(
+        "UPDATE articles SET source_kind = ?2,
+             content_src = COALESCE(?3, content_src)
+         WHERE id = ?1",
+        params![id, source_kind, content_src],
+    )?;
+    tx.commit()?;
+    Ok(json!({ "saved": true }))
+}
+
+fn route_articles_drop_body(args: &Args) -> Result<Value, ApiError> {
+    let conn = open_conn()?;
+    let id = required_str(args, "id")?;
+    let removed = conn.execute("DELETE FROM article_bodies WHERE id = ?1", params![id])?;
+    Ok(json!({ "removed": removed > 0 }))
 }
 
 fn route_mark_read(args: &Args) -> Result<Value, ApiError> {

@@ -45,6 +45,8 @@ export interface Article {
   contentSrc?: string | null;
   read: boolean;
   starred: boolean;
+  /** True when a body is cached locally (the prototype's "offline saved"). */
+  hasBody?: boolean;
 }
 
 export interface ArticleBody {
@@ -376,14 +378,14 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
       const hasMore = items.length > limit;
       const page = items.slice(0, limit);
       return {
-        items: page.map((article) => ({ ...article })),
+        items: page.map((article) => withBody(article)),
         nextCursor: hasMore && page.length ? cursorFor(page[page.length - 1]!) : null,
         hasMore,
       } as T;
     }
     case "articles.get": {
       const article = memory.articles.find((item) => item.id === str(body["id"]));
-      return (article ? { ...article } : null) as T;
+      return (article ? withBody(article) : null) as T;
     }
     case "articles.body": {
       const id = str(body["id"]);
@@ -437,7 +439,7 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
       const hasMore = items.length > limit;
       const page = items.slice(0, limit);
       return {
-        items: page.map((article) => ({ ...article })),
+        items: page.map((article) => withBody(article)),
         nextOffset: hasMore ? offset + limit : null,
         hasMore,
       } as T;
@@ -495,6 +497,28 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
       }
       return { inserted, updated, total: entries.length } as T;
     }
+    case "articles.saveBody": {
+      const id = str(body["id"]);
+      const article = memory.articles.find((item) => item.id === id);
+      if (!article) throw new Error(`bad_request: unknown article ${id}`);
+      const kind: SourceKind = body["sourceKind"] === "markdown" ? "markdown" : "html";
+      article.sourceKind = kind;
+      if (body["contentSrc"] !== undefined) {
+        article.contentSrc = str(body["contentSrc"]) || null;
+      }
+      memory.bodies.set(id, {
+        body: str(body["body"]),
+        sourceKind: kind,
+        contentSrc: article.contentSrc ?? null,
+      });
+      return { saved: true } as T;
+    }
+    case "articles.dropBody": {
+      const id = str(body["id"]);
+      const removed = memory.bodies.delete(id);
+      return { removed } as T;
+    }
+
     case "images.save": {
       const url = str(body["url"]);
       const encoded = str(body["base64"]);
@@ -511,6 +535,10 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
     default:
       throw new Error(`bad_request: unknown route ${route}`);
   }
+}
+
+function withBody(article: Article): Article {
+  return { ...article, hasBody: memory.bodies.has(article.id) };
 }
 
 function withCounts(feed: Feed): Feed {
@@ -594,6 +622,21 @@ export function star(ids: string | string[], starred = true): void {
 
 export const markArticleRead = markRead;
 export const markArticleStarred = star;
+
+/** Stores a fetched body for an article (the reader's full-text fetch). */
+export function saveArticleBody(
+  id: string,
+  body: string,
+  sourceKind: SourceKind = "html",
+  contentSrc?: string | null,
+): void {
+  request("articles.saveBody", { id, body, sourceKind, contentSrc: contentSrc ?? null });
+}
+
+/** Removes the cached body; the article and its summary stay. */
+export function dropArticleBody(id: string): void {
+  request("articles.dropBody", { id });
+}
 
 export function removeArticle(id: string): void {
   request("articles.remove", { id });
