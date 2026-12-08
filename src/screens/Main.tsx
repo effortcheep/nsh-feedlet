@@ -22,6 +22,7 @@ import { ReaderPane } from "../components/ReaderPane";
 import { AddFeedDialog } from "../components/AddFeedDialog";
 import { CategoryPickerOverlay } from "../components/CategoryPicker";
 import { ImageViewer } from "../components/ImageViewer";
+import { WebViewer } from "../components/WebViewer";
 import { ManageFeedDialog } from "../components/ManageFeedDialog";
 import { Icon } from "../components/Icon";
 import { feeds } from "../data";
@@ -37,6 +38,7 @@ import {
   readerFontSize,
   selectedArticleId,
   themeMode,
+  webViewUrl,
   toastMessage,
   type AppFont,
   type ReaderFontSize,
@@ -96,6 +98,10 @@ export function Main(): JSX.Element {
   // Android back: dialog, then drawer, then the reader, then the app.
   effect(() => {
     BackHandler.on("press", () => {
+      if (webViewUrl() !== null) {
+        webViewUrl.set(null);
+        return true;
+      }
       if (imageViewer() !== null) {
         imageViewer.set(null);
         return true;
@@ -191,6 +197,8 @@ export function Main(): JSX.Element {
       <If when={categoryPicker() !== null}>{() => <CategoryPickerOverlay />}</If>
 
       <If when={imageViewer() !== null}>{() => <ImageViewer />}</If>
+
+      <If when={webViewUrl() !== null}>{() => <WebViewer />}</If>
 
       <If when={toastMessage() !== null}>
         <View

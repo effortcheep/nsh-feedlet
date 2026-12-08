@@ -88,3 +88,5 @@
 - Updated 2026-12-07: 用户要求 1:1 还原，改为原型的三块响应式布局（去掉 TabBar/NavStack），图标用 lucide 路径 + Canvas 复刻，打包原型字体，重做主题 token — see [003-ui-fidelity.md](003-ui-fidelity.md)
 - Updated 2026-12-08: 图标改为本地 lucide SVG + `Image` tint，字体改回系统字体，异步操作补 Spinner/禁用 — see [004-icons-fonts-loading.md](004-icons-fonts-loading.md)
 - Updated 2026-12-08: 文章图片支持点按全屏查看（黑底、可缩放、点按/返回关闭） — see [005-image-viewer.md](005-image-viewer.md)
+- Updated 2026-12-08: 联网打开文章自动抓全文；http(s) 链接改内置 WebView — see [006-auto-fulltext-webview.md](006-auto-fulltext-webview.md)
+- Updated 2026-12-08: 阅读进度按文章持久化并恢复，进度条移到工具栏下方 — see [007-reading-progress.md](007-reading-progress.md)

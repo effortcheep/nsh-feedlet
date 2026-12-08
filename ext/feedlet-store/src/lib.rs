@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const DB_FILE: &str = "feedlet.sqlite3";
 static DATA_DIR: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 const TITLE: &str = "一些关于开发的杂谈话题 - 中大型 AI 项目工程治理（上）";
@@ -151,6 +151,18 @@ fn opt_i64(args: &Args, key: &str, default: i64) -> Result<i64, ApiError> {
             .as_i64()
             .ok_or_else(|| ApiError::bad(format!("{key} must be an integer"))),
         _ => Err(ApiError::bad(format!("{key} must be an integer"))),
+    }
+}
+
+fn optional_f64(args: &Args, key: &str) -> Result<Option<f64>, ApiError> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| ApiError::bad(format!("{key} must be a number"))),
+        Some(Value::Bool(value)) => Ok(Some(if *value { 1.0 } else { 0.0 })),
+        _ => Err(ApiError::bad(format!("{key} must be a number"))),
     }
 }
 
@@ -339,6 +351,12 @@ fn migrate(conn: &Connection) -> Result<(), ApiError> {
         ));
     }
     conn.execute_batch(SCHEMA_SQL)?;
+    if version < 2 {
+        conn.execute_batch(
+            "ALTER TABLE articles ADD COLUMN scroll_y REAL NOT NULL DEFAULT 0;
+             ALTER TABLE articles ADD COLUMN progress REAL NOT NULL DEFAULT 0;",
+        )?;
+    }
     if version < SCHEMA_VERSION {
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
@@ -350,7 +368,7 @@ const FEED_COLUMNS: &str = "f.*, \
     (SELECT count(*) FROM articles a WHERE a.feed_id = f.id AND a.read = 0) AS unread_count";
 
 const ARTICLE_COLUMNS: &str = "a.id, a.feed_id, a.guid, a.title, a.link, a.published_at, \
-    a.summary, a.source_kind, a.content_src, a.read, a.starred, \
+    a.summary, a.source_kind, a.content_src, a.read, a.starred, a.scroll_y, a.progress, \
     EXISTS(SELECT 1 FROM article_bodies b WHERE b.id = a.id AND length(b.body) > 0) AS has_body";
 
 fn feed_json(row: &Row<'_>) -> Result<Value, rusqlite::Error> {
@@ -391,6 +409,8 @@ fn article_json(row: &Row<'_>) -> Result<Value, rusqlite::Error> {
         "read": row.get::<_, i64>("read")? != 0,
         "starred": row.get::<_, i64>("starred")? != 0,
         "hasBody": row.get::<_, i64>("has_body")? != 0,
+        "scrollY": row.get::<_, f64>("scroll_y")?,
+        "progress": row.get::<_, f64>("progress")?,
     }))
 }
 
@@ -446,6 +466,7 @@ fn dispatch(route: &str, body: &Value) -> Result<Value, ApiError> {
         "articles.dropBody" => route_articles_drop_body(args),
         "articles.markRead" => route_mark_read(args),
         "articles.star" => route_star(args),
+        "articles.progress" => route_articles_progress(args),
         "articles.remove" => route_articles_remove(args),
         "search" => route_search(args),
         "sync.feed" => route_sync_feed(args),
@@ -832,6 +853,18 @@ fn article_ids(args: &Args) -> Result<Vec<String>, ApiError> {
         return Err(ApiError::bad("missing id or ids"));
     }
     Ok(ids)
+}
+
+fn route_articles_progress(args: &Args) -> Result<Value, ApiError> {
+    let conn = open_conn()?;
+    let id = required_str(args, "id")?;
+    let scroll_y = optional_f64(args, "scrollY")?.unwrap_or(0.0);
+    let progress = optional_f64(args, "progress")?.unwrap_or(0.0);
+    conn.execute(
+        "UPDATE articles SET scroll_y = ?2, progress = ?3 WHERE id = ?1",
+        params![id, scroll_y, progress],
+    )?;
+    Ok(json!({ "saved": true }))
 }
 
 fn route_articles_remove(args: &Args) -> Result<Value, ApiError> {

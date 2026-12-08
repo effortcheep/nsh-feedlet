@@ -74,6 +74,7 @@ design-feedlet/             独立 git 的 React UI 原型（墨阅）：仅作�
 - 正文里的图片用 `TextView` 的 `onImagePress` 打开全屏查看器：`src/components/ImageViewer`（`imageViewer` signal 在 `src/state.ts`，由 `Main` 在根层渲染；黑底、`contain` 适配、`Scroll` 支持双指缩放、点按或返回关闭）。新增覆盖层一律照这个模式：状态放 `state.ts`、由 `Main` 在根层渲染、`BackHandler` 优先关闭它。
 - Markdown 与 HTML 正文都用 `nsh/base` 的 `TextView`：`<TextView markdown={content} onLinkPress={...} />` 或 `<TextView html={content} onLinkPress={...} />`。它内部完成 CommonMark/GitHub 扩展、表格、公式、内嵌 HTML 的原生渲染，自带排版并跟随主题 token；**不要自己写 Markdown 渲染器，也不要把 HTML 转成 Markdown**。渲染前只做清洗：把相对 `href` / `src` 按文章 URL 补成绝对地址，去掉页面导航等杂质；明暗成对图片按 `colorScheme()` 选一张。链接用 `links="open"` 或在 `onLinkPress` 里自己 `openUrl`。
 - 从阅读页返回列表时清空 `selectedArticleId`（返回按钮和 Android 返回都要），不要留下持久的选中高亮；点击时要有短暂的高亮反馈：列表行在 `onPressDown` / `onPress` 里写 `pressedArticleId`，`onPressUp` 或短定时器清除，宽屏双栏的持久选中态另算。`TextView` 的 inline `code` **不要加 padding**：换行时会在行尾留下一个空的灰色小块，只保留背景色即可。
+- 文章里的 http(s) 链接（正文 link、工具栏外链按钮、「在原站阅读完整页面」）一律在**内置 WebView** 打开：`state.webViewUrl` + `src/components/WebViewer.tsx`，由 `Main` 在根层渲染，`BackHandler` 优先关闭；`nsh.json` 配 `capabilities.webview.hosts: ["*"]`。只有 `mailto:` 才调系统 `openUrl`。`TextView` 用 `links="report"`，别让它自己开外链。
 - 布局与导航照 `design-feedlet/` 原型 1:1 还原：**没有 TabBar、没有 NavStack**。一个 `Main` 外壳按宽度渲染三块：`Sidebar`（≥1024pt）、`ArticleList`（宽度 330pt，手机全宽）、`ReaderPane`；手机上是抽屉（272pt）+ 列表/阅读二选一。断点用 `windowSize().width`。弹层（添加订阅、管理订阅源）是绝对定位的卡片覆盖层，不进栈；Android 返回键用 `BackHandler.on("press")` 依次关闭弹层、抽屉、阅读页。
 - 组件**只运行一次**：任何跟随状态变化的内容都必须写成在 JSX 里调用函数的表达式（`{visibleArticles().length}`、`class={active() ? … : …}`、`inside={<If when={selectedArticle()}>}`），不要把 signal 读进局部变量再传下去；需要跟着变化的子树用 `<If when={…}>{(value) => …}</If>` 的访问器子节点。
 - 已踩过的坑（改 UI 前先看）：
@@ -122,7 +123,7 @@ article_fts(...)  -- FTS5 虚表：title / summary / body，由触发器同步�
 
 - 去重靠稳定 `id`：优先 feed 的 `guid`/`id`，其次 `link`，最后标题 + 日期的 hash。重复刷新不能产生重复文章；用 `INSERT ... ON CONFLICT DO UPDATE`，不要先删后插。
 - 条件请求：保存并发送 `If-None-Match` / `If-Modified-Since`，`304` 时保持数据不变。
-- 正文抓取：很多 feed（例如 Atom 的 `<content src="..."/>`）只给摘要，正文要按文章链接二次请求；打开文章时懒抓并写回 `article_bodies`，失败就只显示摘要，不弹全局报错。
+- 正文抓取：很多 feed（例如 Atom 的 `<content src="..."/>`）只给摘要，正文要按文章链接二次请求。**联网打开文章时自动抓取全文**并写回 `article_bodies`（`ReaderPane` 的 effect + `fetchingArticleId` 防重）；离线或失败时保留摘要并显示错误条，工具栏的「抓取全文」仍可重试。不要让用户先点「离线保存」才看得到全文。
 - 刷新时机：启动后刷新一次，之后靠手动下拉刷新；不依赖后台定时刷新（`lifecycle()` 进入 `background` 时暂停工作）。每个 feed 的抓取结果在一个事务里写入，避免并发写脏数据。
 - 图片：正文图片由 Rust store 下载到 `${dataDir}`，并把 HTML 中的相对/远程 `src` 改写为绝对本地路径，断网时也能看图。
 - 离线：网络失败静默降级到 SQLite 缓存，只在该订阅源上标记 `error`。启动只从本地库 hydrate 订阅源和文章列表，不等网络。

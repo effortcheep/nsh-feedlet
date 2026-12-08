@@ -23,6 +23,11 @@
         "http",
         "mailto"
       ]
+    },
+    "webview": {
+      "hosts": [
+        "*"
+      ]
     }
   },
   "tailwind": {

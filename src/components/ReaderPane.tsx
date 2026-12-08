@@ -3,12 +3,24 @@
  * the body through `TextView`, and the previous/next footer.
  */
 
-import { colorScheme, openUrl, Scroll, signal, Text, View, type JSX } from "nsh";
+import {
+  colorScheme,
+  effect,
+  network,
+  openUrl,
+  Scroll,
+  signal,
+  Text,
+  View,
+  type JSX,
+} from "nsh";
+import type { ScrollRef } from "nsh/types";
 import { TextView } from "nsh/base";
 import {
   dropArticleBody,
   getArticleBody,
   markRead,
+  saveArticleProgress,
   star,
   type Article,
 } from "../store/db";
@@ -23,14 +35,17 @@ import {
   readerFontSize,
   selectedArticleId,
   touch,
+  webViewUrl,
   type ReaderFontSize,
 } from "../state";
 import { fetchFullText } from "../sync";
 import { normalizeCodeBlocks } from "../rss/extract";
-import { formatFullDate, safeExternalUrl } from "../text";
+import { formatFullDate, safeExternalUrl, safeWebUrl } from "../text";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 import { proseClasses, proseStyles } from "./readerProse";
+
+let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const SIZE_OPTIONS: { id: ReaderFontSize; label: string }[] = [
   { id: "sm", label: "小" },
@@ -115,6 +130,10 @@ function ArticleView(props: {
 }): JSX.Element {
   const progress = signal(0);
   const showTypography = signal(false);
+  const autoFetched = signal<string | null>(null);
+  const restoredFor = signal<string | null>(null);
+  const restoring = signal(false);
+  const scrollRef = signal<ScrollRef>();
 
   const toggleRead = (current: Article): void => {
     markRead(current.id, !current.read);
@@ -151,6 +170,48 @@ function ArticleView(props: {
   const busyBody = (current: Article): boolean =>
     !current.hasBody && fetchingArticleId() === current.id;
 
+  /** http(s) opens in the in-app WebView; only mailto leaves the app. */
+  const openLink = (value: string | null | undefined): void => {
+    const web = safeWebUrl(value);
+    if (web) {
+      webViewUrl.set(web);
+      return;
+    }
+    const mail = safeExternalUrl(value);
+    if (mail?.startsWith("mailto:")) void openUrl(mail);
+  };
+
+  // Open an article online: fetch its full text automatically. Offline and
+  // failures keep the cached summary; the toolbar button still retries.
+  effect(() => {
+    const current = props.article();
+    if (!current || autoFetched() === current.id) return;
+    autoFetched.set(current.id);
+    if (current.hasBody || !network().online) return;
+    if (!safeWebUrl(current.contentSrc ?? current.link)) return;
+    loadFullText(current);
+  });
+
+  // Restore the last reading position after the body has laid out. Offsets
+  // are stored in points; the ratio is only for the bar.
+  effect(() => {
+    const current = props.article();
+    if (!current) {
+      restoredFor.set(null);
+      return;
+    }
+    if (restoredFor() === current.id) return;
+    restoredFor.set(current.id);
+    progress.set(current.progress ?? 0);
+    const y = current.scrollY ?? 0;
+    if (y <= 0) return;
+    restoring.set(true);
+    setTimeout(() => {
+      scrollRef()?.scrollTo({ y, animated: false });
+      restoring.set(false);
+    }, 0);
+  });
+
   const toggleOffline = (current: Article): void => {
     if (current.hasBody) {
       dropArticleBody(current.id);
@@ -163,16 +224,9 @@ function ArticleView(props: {
 
 
   return (
-    <View class="h-full flex-1 bg-background">
-      {/* Reading progress hairline */}
-      <View class="w-full bg-transparent pt-[env(safe-area-inset-top)]">
-        <View class="h-[2px] w-full bg-transparent">
-          <View style={{ width: `${Math.round(progress())}%` }} class="h-full bg-primary" />
-        </View>
-      </View>
-
+    <View class="h-full flex-1 bg-background  pb-[env(safe-area-inset-bottom)]">
       {/* Toolbar */}
-      <View class="flex-row items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+      <View class="flex-row items-center justify-between gap-3 border-b border-border px-4 py-2.5  pt-[calc(env(safe-area-inset-top)+14px)]">
         <View class="flex-row items-center gap-1.5">
           <If when={props.compact}>
             <View
@@ -321,7 +375,7 @@ function ArticleView(props: {
               role="button"
               accessibilityLabel="访问原文网页"
               testID="article-external"
-              onPress={() => void openUrl(safeExternalUrl(props.article().link) ?? "")}
+              onPress={() => openLink(props.article().link)}
               class="rounded-md p-1.5 active:bg-selected"
             >
               <Icon name="externalLink" size={16} tone="body" />
@@ -330,19 +384,33 @@ function ArticleView(props: {
         </View>
       </View>
 
+      {/* Reading progress, directly under the toolbar */}
+      <View class="h-[2px] w-full bg-transparent">
+        <View style={{ width: `${Math.round(progress())}%` }} class="h-full bg-primary" />
+      </View>
+
       {/* Article */}
       <Scroll
+        ref={scrollRef}
         class="flex-1"
         testID="article-scroll"
         scrollEventThrottle={16}
         onScroll={(event) => {
+          if (restoring()) return;
+          const current = props.article();
+          if (!current) return;
           const max = event.contentSize.height - event.size.height;
-          if (max <= 10) {
-            progress.set(0);
-            return;
-          }
-          const ratio = Math.min(100, Math.max(0, (event.offset.y / max) * 100));
+          const ratio =
+            max <= 10 ? 0 : Math.min(100, Math.max(0, (event.offset.y / max) * 100));
           progress.set(ratio);
+          if (progressSaveTimer !== null) clearTimeout(progressSaveTimer);
+          const id = current.id;
+          const y = event.offset.y;
+          progressSaveTimer = setTimeout(() => {
+            saveArticleProgress(id, y, ratio / 100);
+            touch();
+            progressSaveTimer = null;
+          }, 300);
         }}
       >
         <View class="w-full items-center px-5 pt-8 pb-[calc(env(safe-area-inset-bottom)+32px)]">
@@ -383,6 +451,13 @@ function ArticleView(props: {
 
             <View class="my-7 h-[1px] w-full bg-border" />
 
+            <If when={busyBody(props.article())}>
+              <View class="flex-row items-center gap-2 py-2">
+                <Spinner size={16} tone="body" />
+                <Text class="text-[13px] text-muted-foreground">正在获取完整正文…</Text>
+              </View>
+            </If>
+
             {/* Body */}
             <If when={articleText(props.article()).length > 0}>
               <View>
@@ -404,7 +479,7 @@ function ArticleView(props: {
                     ) as unknown as import("nsh/base").TextViewStyles
                   }
                   selectable
-                  links="open"
+                  links="report"
                   codeBlockActions={[{ id: "copy" }]}
                   onImagePress={(event) =>
                     imageViewer.set({
@@ -412,18 +487,15 @@ function ArticleView(props: {
                       alt: event.image.alt ?? null,
                     })
                   }
-                  onLinkPress={(event) => {
-                    const url = safeExternalUrl(event.url);
-                    if (url) void openUrl(url);
-                  }}
+                  onLinkPress={(event) => openLink(event.url)}
                 />
               </View>
             </If>
             <If when={articleText(props.article()).length === 0}>
               <Text class="text-[15px] leading-relaxed text-muted-foreground">
                 该订阅源未提供文章正文。
-                {safeExternalUrl(props.article().link) !== null
-                  ? "你可以点击上方「抓取全文」或访问原文链接查看完整内容。"
+                {safeWebUrl(props.article().link) !== null
+                  ? "联网打开时会自动获取原文；也可以点击上方「抓取全文」重试。"
                   : ""}
               </Text>
             </If>
@@ -471,7 +543,7 @@ function ArticleView(props: {
                 <View
                   role="button"
                   testID="article-read-original"
-                  onPress={() => void openUrl(safeExternalUrl(props.article().link) ?? "")}
+                  onPress={() => openLink(props.article().link)}
                   class="flex-row items-center gap-1.5 py-1"
                 >
                   <Text class="text-[12.5px] text-primary">在原站阅读完整页面</Text>

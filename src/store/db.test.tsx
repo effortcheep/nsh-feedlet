@@ -6,6 +6,7 @@ import {
   listFeeds,
   markRead,
   removeFeed,
+  saveArticleProgress,
   saveImageBase64,
   searchArticles,
   seedMemoryStore,
@@ -95,4 +96,16 @@ test("sync deduplicates and feed removal defaults to keeping articles", () => {
   expect(saveImageBase64("https://example.com/a.png", "AAA", "image/png").path).toMatch(
     /^memory-images\//,
   );
+});
+
+
+test("reading progress is saved per article", () => {
+  seedMemoryStore({
+    feeds: [{ id: "f1", url: "https://a.example/feed", title: "A" }],
+    articles: [article("a1", "f1", "2026-12-01T00:00:00.000Z", "读到一半")],
+  });
+  saveArticleProgress("a1", 1234, 0.34);
+  const found = listArticles({}).items[0]!;
+  expect(found.scrollY).toBe(1234);
+  expect(found.progress).toBe(0.34);
 });

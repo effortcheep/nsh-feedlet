@@ -35,6 +35,9 @@ export const drawerOpen = signal(false);
 export const mobileShowReader = signal(false);
 export const addDialogOpen = signal(false);
 
+/** The in-app browser overlay: an http(s) link opened from article text. */
+export const webViewUrl = signal<string | null>(null);
+
 /** The image viewer's overlay: the image a press in an article opened. */
 export const imageViewer = signal<{
   src: string;

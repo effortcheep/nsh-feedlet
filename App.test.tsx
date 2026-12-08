@@ -86,6 +86,10 @@ function openApp(
       // The launch refresh touches the seeded feeds; keep it quiet.
       "GET https://a.example/feed": { body: EMPTY_FEED("源码阅读") },
       "GET https://b.example/feed": { body: EMPTY_FEED("设计日志") },
+      "GET https://example.com/auto": {
+        body: "<html><body><article><p>自动获取的全文内容</p></article></body></html>",
+        headers: { "content-type": "text/html" },
+      },
     },
   });
 }
@@ -102,6 +106,17 @@ test("lists seeded articles and filters unread and offline from the list header"
   await app.press("id:filter-offline");
   expect(app.texts()).toContain("暗色模式实践");
   expect(app.texts()).not.toContain("工程治理");
+});
+
+test("fetches the full text automatically when an article is opened online", async () => {
+  const auto = article("a4", "f1", "自动全文", "2026-12-04T00:00:00.000Z", false, false);
+  auto.link = "https://example.com/auto";
+  auto.sourceKind = "html";
+
+  const app = await openApp({ articles: [...seed.articles, auto] });
+  await app.press("id:article-row-a4");
+  await app.waitFor("text:自动获取的全文内容");
+  expect(app.shows("id:article-body")).toBe(true);
 });
 
 test("opens a cached article while offline and returns to the list", async () => {

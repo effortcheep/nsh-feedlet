@@ -54,3 +54,10 @@ export function safeExternalUrl(value?: string | null): string | null {
 export function looksLikeHtml(value: string): boolean {
   return /<\/?[A-Za-z][^>]*>/u.test(value);
 }
+
+/** Only absolute http(s) links can be shown in the in-app browser. */
+export function safeWebUrl(value?: string | null): string | null {
+  const url = safeExternalUrl(value);
+  if (!url) return null;
+  return /^https?:\/\//i.test(url) ? url : null;
+}

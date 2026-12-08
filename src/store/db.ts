@@ -47,6 +47,9 @@ export interface Article {
   starred: boolean;
   /** True when a body is cached locally (the prototype's "offline saved"). */
   hasBody?: boolean;
+  /** Absolute scroll offset and 0..1 progress of the last reading position. */
+  scrollY?: number;
+  progress?: number;
 }
 
 export interface ArticleBody {
@@ -422,6 +425,14 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
       }
       return { updated } as T;
     }
+    case "articles.progress": {
+      const article = memory.articles.find((item) => item.id === str(body["id"]));
+      if (!article) return { saved: false } as T;
+      article.scrollY = num(body["scrollY"], 0);
+      article.progress = num(body["progress"], 0);
+      return { saved: true } as T;
+    }
+
     case "articles.remove": {
       const id = str(body["id"]);
       const before = memory.articles.length;
@@ -479,6 +490,8 @@ function memoryRequest<T>(route: string, body: Record<string, unknown>): T {
           contentSrc: str(item["contentSrc"]) || existing?.contentSrc || null,
           read: existing?.read ?? false,
           starred: existing?.starred ?? false,
+          scrollY: existing?.scrollY ?? 0,
+          progress: existing?.progress ?? 0,
         };
         if (existing) {
           Object.assign(existing, next);
@@ -636,6 +649,11 @@ export function saveArticleBody(
 /** Removes the cached body; the article and its summary stay. */
 export function dropArticleBody(id: string): void {
   request("articles.dropBody", { id });
+}
+
+/** Persist where the reader was: an absolute offset and a 0..1 ratio. */
+export function saveArticleProgress(id: string, scrollY: number, progress: number): void {
+  request("articles.progress", { id, scrollY, progress });
 }
 
 export function removeArticle(id: string): void {
