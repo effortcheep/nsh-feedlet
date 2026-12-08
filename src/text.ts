@@ -55,6 +55,55 @@ export function looksLikeHtml(value: string): boolean {
   return /<\/?[A-Za-z][^>]*>/u.test(value);
 }
 
+function decodeEntities(value: string): string {
+  if (!value.includes("&")) return value;
+  return value.replace(
+    /&(#x[0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);/g,
+    (whole, code: string) => {
+      switch (code) {
+        case "lt": return "<";
+        case "gt": return ">";
+        case "amp": return "&";
+        case "quot": return '"';
+        case "apos": return "'";
+        case "nbsp": return " ";
+      }
+      if (code.startsWith("#")) {
+        const hex = code[1]?.toLowerCase() === "x";
+        const digits = hex ? code.slice(2) : code.slice(1);
+        const point = hex ? parseInt(digits, 16) : parseInt(digits, 10);
+        if (Number.isFinite(point) && point >= 0 && point <= 0x10ffff) {
+          try {
+            return String.fromCodePoint(point);
+          } catch {
+            return whole;
+          }
+        }
+      }
+      return whole;
+    },
+  );
+}
+
+/**
+ * Feed summaries and fallback bodies are often HTML. List rows need one plain
+ * line, so drop scripts/styles and tags, decode entities and collapse spaces
+ * instead of showing raw markup.
+ */
+export function htmlToText(value?: string | null): string {
+  if (!value) return "";
+  return decodeEntities(
+    value
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr|section|article)>/gi, " ")
+      .replace(/<[^>]*>/g, ""),
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** Only absolute http(s) links can be shown in the in-app browser. */
 export function safeWebUrl(value?: string | null): string | null {
   const url = safeExternalUrl(value);

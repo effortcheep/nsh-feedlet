@@ -40,7 +40,7 @@ import {
 } from "../state";
 import { fetchFullText } from "../sync";
 import { normalizeCodeBlocks } from "../rss/extract";
-import { formatFullDate, safeExternalUrl, safeWebUrl } from "../text";
+import { formatFullDate, htmlToText, safeExternalUrl, safeWebUrl } from "../text";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 import { proseClasses, proseStyles } from "./readerProse";
@@ -112,7 +112,7 @@ function filterThemeImages(html: string, dark: boolean): string {
 
 function articleText(article: Article): string {
   const body = getArticleBody(article.id)?.body ?? "";
-  return body.length > 0 ? body : article.summary;
+  return body.length > 0 ? body : htmlToText(article.summary);
 }
 
 function articleIsMarkdown(article: Article): boolean {
@@ -284,7 +284,12 @@ function ArticleView(props: {
             onPress={() => toggleStar(props.article())}
             class="flex-row items-center gap-1.5 rounded-md px-2 py-1.5 active:bg-selected"
           >
-            <Icon name="star" size={16} tone="body" filled={props.article().starred} />
+            <If
+              when={props.article().starred}
+              else={<Icon name="star" size={16} tone="body" />}
+            >
+              <Icon name="star" size={16} tone="star" filled />
+            </If>
             <If when={props.wide}>
               <Text class="text-[12.5px] text-body">
                 {props.article().starred ? "已星标" : "星标"}

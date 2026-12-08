@@ -18,7 +18,7 @@ import {
   fetchFeed,
   mapWithConcurrency,
 } from "./rss/fetch";
-import { looksLikeHtml } from "./text";
+import { looksLikeHtml, htmlToText } from "./text";
 import { extractArticleHtml } from "./rss/extract";
 
 export interface RefreshResult {
@@ -49,7 +49,7 @@ export async function refreshFeed(feedId: string): Promise<RefreshResult> {
       title: entry.title,
       link: entry.link || undefined,
       publishedAt: entry.publishedAt || undefined,
-      summary: entry.summary,
+      summary: htmlToText(entry.summary),
       content: entry.content || undefined,
       contentSrc: entry.contentSrc || undefined,
       sourceKind: entry.sourceKind,

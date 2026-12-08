@@ -24,7 +24,7 @@ import {
 } from "../state";
 import { markRead, type Article } from "../store/db";
 import { refreshFeed, cacheFeedArticles } from "../sync";
-import { formatRelativeTime } from "../text";
+import { formatRelativeTime, htmlToText } from "../text";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 
@@ -348,9 +348,9 @@ export function ArticleList(props: { compact: boolean }): JSX.Element {
                 {article().title}
               </Text>
 
-              <If when={article().summary.length > 0}>
+              <If when={htmlToText(article().summary).length > 0}>
                 <Text class="mt-1.5 text-[12.5px] leading-[1.55] text-muted-foreground line-clamp-2">
-                  {article().summary}
+                  {htmlToText(article().summary)}
                 </Text>
               </If>
             </View>
