@@ -14,6 +14,7 @@
 - **阅读体验**：`TextView` 原生渲染 HTML / Markdown、表格与代码高亮；图片点按全屏查看；按文章保存滚动位置与进度，重新打开自动恢复。
 - **内置浏览器**：正文和工具栏里的 http(s) 链接在应用内 WebView 打开，只有 `mailto:` 交给系统。
 - **外观**：明暗主题、正文两档字体（system / mono）与字号切换，偏好持久化。
+- **热更新（OTA）**：接入 `nsh/updater`，联网自动检查并静默下载签名更新包（含增量补丁），下次冷启动生效，崩溃自动回滚。
 
 ## 技术栈
 
@@ -55,7 +56,8 @@ feedlet 是 [nsh](https://nsh.dev) 的 **mixed 应用**：
 
 ```
 App.tsx                 入口：初始化 store 并 mount
-nsh.json                app id / 版本 / 主题 token / capabilities / 依赖
+nsh.json                app id / 版本 / 主题 token / capabilities / updater / 依赖
+.nsh_version            CI 钉住的 nsh 运行时版本
 src/screens/            页面外壳（Main）
 src/components/         列表、阅读器、侧栏、弹层、WebView、图片查看器
 src/store/              TSX 侧 store 封装与内存实现（测试用）
@@ -63,7 +65,9 @@ src/rss/                feed 抓取、XML 解析、正文提取
 src/state.ts            signal 状态
 src/data.ts             store 之上的派生视图
 src/sync.ts             刷新与正文抓取流程
+src/updater.ts          OTA 热更新与原生壳更新检查流程
 ext/feedlet-store/      Rust nshm：SQLite 持久化
+.github/workflows/      GitHub Actions（ota.yml 自动构建签名并发布 Release）
 docs-ai/                产品与架构决策记录
 assets/icons/           lucide 图标（ISC）
 ```
@@ -82,7 +86,7 @@ assets/icons/           lucide 图标（ISC）
 
 - TSX 侧用 `nsh/test` 跑 headless 测试，可预置 `Storage`、桩掉网络与 Rust store。
 - Rust 侧用 `cargo test` 覆盖建表、迁移、去重、分页与 FTS；`nsh test` 会一起跑。
-- 覆盖：添加订阅源、解析样例 feed、分类过滤、打开文章、自动全文、离线读缓存、阅读进度。
+- 覆盖：添加订阅源、解析样例 feed、分类过滤、打开文章、自动全文、离线读缓存、阅读进度、OTA 更新流程。
 
 ## 文档
 
