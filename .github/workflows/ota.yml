@@ -1,0 +1,130 @@
+name: OTA release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: native-shell/setup-nsh@v1
+        with:
+          # Empty falls back to `.nsh_version` in the repo root (pinned to the
+          # NSH runtime the installed mobile shells were built with).
+          version: ${{ vars.NSH_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+            ext/feedlet-store/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('ext/feedlet-store/Cargo.lock', '.nsh_version') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Validate version and build number
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="$(jq -r .version nsh.json)"
+          BUILD="$(jq -r .build nsh.json)"
+          if [ "v${VERSION}" != "${TAG}" ]; then
+            echo "::error::nsh.json version (v${VERSION}) does not match tag (${TAG}). Update nsh.json version and build before tagging."
+            exit 1
+          fi
+          if ! [[ "${BUILD}" =~ ^[0-9]+$ ]] || [ "${BUILD}" -lt 1 ]; then
+            echo "::error::nsh.json build (${BUILD}) must be a positive integer."
+            exit 1
+          fi
+
+      - name: Check project
+        run: nsh check
+
+      - name: Write signing keys
+        env:
+          RELEASE_KEY: ${{ secrets.NSH_RELEASE_KEY }}
+          RELEASE_CERT: ${{ secrets.NSH_RELEASE_CERT }}
+          UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$RELEASE_KEY" > "$RUNNER_TEMP/keys/release.secret"
+          printf '%s\n' "$RELEASE_CERT" > "$RUNNER_TEMP/keys/release.cert"
+          printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/keys/update.secret"
+          jq -r '.updater.packages.roots[0]' nsh.json > "$RUNNER_TEMP/keys/root.pub"
+
+      - name: Download previous package for delta patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p previous
+          gh release download --pattern '*.nshpkg' -D previous || true
+          ls -la previous
+
+      - name: Prepare release notes
+        run: |
+          mkdir -p dist
+          if [ -f CHANGES.md ]; then
+            cp CHANGES.md dist/notes.md
+          else
+            PREV_TAG="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..${GITHUB_REF_NAME}" --pretty=format:'- %s' > dist/notes.md
+            else
+              git log -n 20 --pretty=format:'- %s' > dist/notes.md
+            fi
+            if [ ! -s dist/notes.md ]; then
+              echo "Release ${GITHUB_REF_NAME}" > dist/notes.md
+            fi
+          fi
+          cat dist/notes.md
+
+      - name: Publish signed OTA package and manifest
+        run: |
+          ID="$(jq -r .id nsh.json)"
+          BUILD="$(jq -r .build nsh.json)"
+          PACKAGE="dist/${ID}-${BUILD}.nshpkg"
+
+          nsh publish \
+            --key "$RUNNER_TEMP/keys/release.secret" \
+            --cert "$RUNNER_TEMP/keys/release.cert" \
+            -o "$PACKAGE"
+
+          nsh verify "$PACKAGE" --root "$RUNNER_TEMP/keys/root.pub"
+
+          PREV_ARGS=()
+          for prev in previous/*.nshpkg; do
+            [ -e "$prev" ] && PREV_ARGS+=(--previous-package "$prev")
+          done
+
+          nsh update-manifest \
+            --package "$PACKAGE" \
+            "${PREV_ARGS[@]}" \
+            --notes dist/notes.md \
+            --key "$RUNNER_TEMP/keys/update.secret" \
+            -o dist \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}"
+
+          ls -la dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS=(dist/*.nshpkg dist/latest.json dist/latest.json.sig)
+          for patch in dist/*.nshpatch; do
+            [ -e "$patch" ] && ASSETS+=("$patch")
+          done
+          gh release create "$GITHUB_REF_NAME" "${ASSETS[@]}" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file dist/notes.md

@@ -28,6 +28,17 @@ import {
   type SmartView,
 } from "../state";
 import { Icon } from "./Icon";
+import { Spinner } from "./Spinner";
+import {
+  availableAppUpdate,
+  checkForUpdates,
+  currentVersionLabel,
+  installAvailableAppUpdate,
+  readyPackage,
+  updateBusy,
+  updatePhase,
+  updateProgress,
+} from "../updater";
 
 function smartActive(view: SmartView): boolean {
   const nav = activeNav();
@@ -386,45 +397,111 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
       </Scroll>
 
       {/* Bottom actions */}
-      <View class="flex-row items-center gap-2 border-t border-sidebar-border px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
-        <View
-          role="button"
-          testID="open-add-dialog"
-          onPress={() => {
-            addDialogOpen.set(true);
-            props.onClose?.();
-          }}
-          class="flex-1 flex-row items-center justify-center gap-1.5 rounded-md bg-sidebar-primary px-3.5 py-2 active:opacity-90"
-        >
-          <Icon name="plus" size={16} tone="onPrimary" />
-          <Text class="text-[13px] font-medium text-sidebar-primary-foreground">
-            添加订阅
-          </Text>
+      <View class="gap-2 border-t border-sidebar-border px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+10px)]">
+        <View class="flex-row items-center gap-2">
+          <View
+            role="button"
+            testID="open-add-dialog"
+            onPress={() => {
+              addDialogOpen.set(true);
+              props.onClose?.();
+            }}
+            class="flex-1 flex-row items-center justify-center gap-1.5 rounded-md bg-sidebar-primary px-3.5 py-2 active:opacity-90"
+          >
+            <Icon name="plus" size={16} tone="onPrimary" />
+            <Text class="text-[13px] font-medium text-sidebar-primary-foreground">
+              添加订阅
+            </Text>
+          </View>
+          <View
+            role="button"
+            accessibilityLabel={appFont() === "mono" ? "切换系统字体" : "切换等宽字体"}
+            testID="toggle-font"
+            onPress={() => {
+              const next = appFont() === "mono" ? "system" : "mono";
+              appFont.set(next);
+              notify(next === "mono" ? "已切换到等宽字体" : "已切换到系统字体");
+            }}
+            class="flex-row items-center justify-center rounded-md border border-field-border px-2.5 py-2 active:bg-hover"
+          >
+            <Icon name="type" size={14} tone="body" />
+          </View>
+          <View
+            role="button"
+            testID="toggle-theme"
+            onPress={() => themeMode.set(themeMode() === "dark" ? "light" : "dark")}
+            class="flex-row items-center justify-center gap-1.5 rounded-md border border-field-border px-2.5 py-2 active:bg-hover"
+          >
+            <Icon name={themeMode() === "dark" ? "sun" : "moon"} size={14} tone="body" />
+            <Text class="text-[12.5px] text-body">
+              {themeMode() === "dark" ? "浅色" : "暗黑"}
+            </Text>
+          </View>
         </View>
-        <View
-          role="button"
-          accessibilityLabel={appFont() === "mono" ? "切换系统字体" : "切换等宽字体"}
-          testID="toggle-font"
-          onPress={() => {
-            const next = appFont() === "mono" ? "system" : "mono";
-            appFont.set(next);
-            notify(next === "mono" ? "已切换到等宽字体" : "已切换到系统字体");
-          }}
-          class="flex-row items-center justify-center rounded-md border border-field-border px-2.5 py-2 active:bg-hover"
+
+        <UpdateStatusRow />
+      </View>
+    </View>
+  );
+}
+
+function UpdateStatusRow(): JSX.Element {
+  const actionLabel = (): string => {
+    const phase = updatePhase();
+    if (phase === "checking") return "检查更新中…";
+    if (phase === "downloading") {
+      const pct = updateProgress();
+      return pct !== null ? `下载更新 ${pct}%` : "下载更新中…";
+    }
+    if (phase === "ready") {
+      const pkg = readyPackage();
+      return pkg ? `v${pkg.version} 重启生效` : "已就绪，重启生效";
+    }
+    if (phase === "app-available") {
+      const app = availableAppUpdate();
+      return app ? `更新到 v${app.version}` : "发现新版本";
+    }
+    return "检查更新";
+  };
+
+  const handlePress = (): void => {
+    if (updateBusy()) return;
+    if (updatePhase() === "app-available") {
+      void installAvailableAppUpdate();
+      return;
+    }
+    void checkForUpdates({ quiet: false });
+  };
+
+  return (
+    <View
+      role="button"
+      testID="check-updates"
+      disabled={updateBusy()}
+      classList={{ "opacity-60": updateBusy() }}
+      onPress={handlePress}
+      class="flex-row items-center justify-between rounded-md px-1.5 py-1 active:bg-hover"
+    >
+      <Text class="text-[11px] text-faint truncate">{currentVersionLabel()}</Text>
+      <View class="flex-row items-center gap-1">
+        <If when={updateBusy()}>
+          <Spinner size={12} tone="muted" />
+        </If>
+        <If when={updatePhase() === "ready"}>
+          <Icon name="check" size={12} tone="primary" />
+        </If>
+        <If when={updatePhase() === "app-available"}>
+          <Icon name="cloudDownload" size={12} tone="primary" />
+        </If>
+        <Text
+          class={
+            updatePhase() === "ready" || updatePhase() === "app-available"
+              ? "text-[11px] font-medium text-primary"
+              : "text-[11px] text-muted-foreground"
+          }
         >
-          <Icon name="type" size={14} tone="body" />
-        </View>
-        <View
-          role="button"
-          testID="toggle-theme"
-          onPress={() => themeMode.set(themeMode() === "dark" ? "light" : "dark")}
-          class="flex-row items-center justify-center gap-1.5 rounded-md border border-field-border px-2.5 py-2 active:bg-hover"
-        >
-          <Icon name={themeMode() === "dark" ? "sun" : "moon"} size={14} tone="body" />
-          <Text class="text-[12.5px] text-body">
-            {themeMode() === "dark" ? "浅色" : "暗黑"}
-          </Text>
-        </View>
+          {actionLabel()}
+        </Text>
       </View>
     </View>
   );

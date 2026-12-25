@@ -6,6 +6,15 @@
   "android": {
     "usesCleartextTraffic": true
   },
+  "updater": {
+    "github": "effortcheep/nsh-feedlet",
+    "publicKey": "QlPUzd9xhyN8Z++08zSAdm1+1zn9yDa8bJ9aVLH0ut0=",
+    "packages": {
+      "roots": [
+        "yJeRAqSYXF10rrU8QaL3Q1H3IQzryJDp6pnKVyutJXc="
+      ]
+    }
+  },
   "capabilities": {
     "network": {
       "hosts": [

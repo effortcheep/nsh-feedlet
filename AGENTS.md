@@ -36,8 +36,15 @@ app id 固定为 `com.effort.feedlet`（iOS bundle id / Android application id �
 | 真机 UI 验证 | `sim-use ui --device <serial>` / `sim-use tap @N --device <serial>`（见「测试」） |
 | 构建 | `nsh build` |
 | 打包 | `nsh package --target ios\|android` |
+| 更新 nshm / Rust nsh-* 依赖 | `nsh update`（升级 nsh CLI 本身用 `nsh upgrade`） |
 
 改完代码至少跑 `nsh check` 和 `nsh test`。
+
+### 热更新（OTA）
+
+- 接入 `nsh/updater`（`src/updater.ts`），托管于 GitHub Releases（`effortcheep/nsh-feedlet`），配置在 `nsh.json` 的 `"updater"`；运行时版本由 `.nsh_version` 钉住供 CI（`.github/workflows/ota.yml`）使用。
+- 发 OTA 时在 `nsh.json` 同时递增 `version` 和 `build`（严格递增），推送与 `v<version>` 一致的 tag 触发 GitHub Actions 自动签名、生成增量 `.nshpatch` 并发布 Release。
+- `keys/`、`*.secret`、`dist/` 均在 `.gitignore` 中忽略，不要提交私钥。改动 `ext/feedlet-store` 或升级 `nsh` 运行时后仍需重新打包原生壳。
 
 ## 目录
 

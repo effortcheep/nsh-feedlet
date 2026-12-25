@@ -1,3 +1,6 @@
 .nsh/
 target/
 .pi/
+keys/
+*.secret
+dist/

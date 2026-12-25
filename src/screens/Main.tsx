@@ -26,6 +26,7 @@ import { WebViewer } from "../components/WebViewer";
 import { ManageFeedDialog } from "../components/ManageFeedDialog";
 import { Icon } from "../components/Icon";
 import { feeds } from "../data";
+import { checkForUpdates } from "../updater";
 import {
   addDialogOpen,
   categoryPicker,
@@ -84,6 +85,12 @@ export function Main(): JSX.Element {
   });
   effect(() => {
     void Storage.setItem(KEY_SIZE, readerFontSize());
+  });
+
+  // One silent OTA check after launch (outside any effect so writing update
+  // signals does not re-enter the reactive graph).
+  queueMicrotask(() => {
+    if (network().online) void checkForUpdates({ quiet: true });
   });
 
   // One refresh after launch, as the prototype does.

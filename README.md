@@ -35,8 +35,21 @@ feedlet 是 [nsh](https://nsh.dev) 的 **mixed 应用**：
 | 测试 | `nsh test` |
 | 构建 | `nsh build` |
 | 打包 | `nsh package --target ios\|android` |
+| 升级 nshm / crate 依赖 | `nsh update` |
 
 改完代码至少跑 `nsh check` 和 `nsh test`。
+
+## 热更新（OTA）
+
+本项目已接入 `nsh/updater`（托管源为 GitHub Releases `effortcheep/nsh-feedlet`，由 [`.github/workflows/ota.yml`](.github/workflows/ota.yml) 自动发布）。
+
+1. **底座壳前提**：手机上需先安装一版包含 `nsh.json` `"updater"` 配置的原生包（`nsh package --target ios|android`）。后续纯 TSX 改动无需重新打包安装。
+2. **发布热更新**：
+   - 在 `nsh.json` 中同时递增 `version`（semver）与 `build`（严格递增整数）并提交推送到 `main`。
+   - 打与 `version` 一致的 tag 并推送（例如 `v1.0.1`），GitHub Actions 会自动构建签名 `.nshpkg`、基于上一版生成增量 `.nshpatch`、验签并创建 GitHub Release。
+   - 手机端启动联网后会自动检查并后台静默下载，**下次冷启动自动生效**；也可在侧栏底部点击版本号行手动检查。
+3. **何时仍需重新打包原生壳**：改动 `ext/feedlet-store` 的 Rust 代码、升级 `.nsh_version` 中的 `nsh` 运行时版本、或修改 `nsh.json` 的 `capabilities` / 图标 / `updater` 配置时。
+4. **密钥管理**：`keys/` 已在 `.gitignore` 中忽略，严禁提交 `*.secret`；`keys/root.secret` 请离线妥善备份，`keys/release.cert` 默认有效期 365 天，到期前需重新 `nsh certify` 并更新仓库 secret `NSH_RELEASE_CERT`。
 
 ## 目录
 
