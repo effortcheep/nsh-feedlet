@@ -62,16 +62,19 @@ function SmartRow(props: {
           : "flex-row items-center justify-between rounded-md px-2.5 py-2 text-body active:bg-hover"
       }
     >
-      <View class="flex-row items-center gap-2.5">
+      <View class="min-w-0 flex-1 flex-row items-center gap-2.5">
         <Icon
           name={props.icon}
           size={16}
           tone={smartActive(props.view) ? "primary" : "muted"}
         />
-        <Text class="text-[13.5px] truncate">{props.label}</Text>
+        <Text class="flex-1 text-[13.5px] truncate">{props.label}</Text>
       </View>
       <If when={props.count > 0}>
-        <Text class="ml-2 text-[11.5px] text-muted-foreground">
+        <Text
+          testID={`count-smart-${props.view}`}
+          class="ml-2 shrink-0 text-right text-[11.5px] tabular-nums text-muted-foreground"
+        >
           {String(props.count)}
         </Text>
       </If>
@@ -86,7 +89,6 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
   const confirmingDeleteId = signal<string | null>(null);
   const creating = signal(false);
   const newFolderName = signal("");
-  const unread = feedUnread();
 
   const submitNewFolder = (): void => {
     const name = newFolderName().trim();
@@ -204,11 +206,13 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
             {(folder) => {
               const folderFeeds = () =>
                 feedsByCategory().byCategory.get(folder().id) ?? [];
-              const folderUnread = () =>
-                folderFeeds().reduce(
-                  (sum, feed) => sum + (unread.get(feed.id) ?? 0),
+              const folderUnread = () => {
+                const map = feedUnread();
+                return folderFeeds().reduce(
+                  (sum, feed) => sum + (map.get(feed.id) ?? 0),
                   0,
                 );
+              };
               const isCollapsed = () => collapsed()[folder().id] === true;
               const isActive = () => {
                 const nav = activeNav();
@@ -251,12 +255,18 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                     <View
                       class={
                         isActive()
-                          ? "flex-row items-center rounded-md bg-sidebar-accent pr-1 text-foreground"
-                          : "flex-row items-center rounded-md pr-1 text-body"
+                          ? "flex-row items-center rounded-md bg-sidebar-accent text-foreground"
+                          : "flex-row items-center rounded-md text-body"
                       }
                     >
                       <View
                         role="button"
+                        accessibilityLabel={
+                          isCollapsed()
+                            ? `展开分类 ${folder().name}`
+                            : `折叠分类 ${folder().name}`
+                        }
+                        testID={`toggle-folder-${folder().id}`}
                         onPress={() =>
                           collapsed.update((state) => ({
                             ...state,
@@ -266,6 +276,7 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                         class="p-1.5 pl-2"
                       >
                         <Icon
+                          testID={`folder-chevron-${folder().id}`}
                           name={isCollapsed() ? "chevronRight" : "chevronDown"}
                           size={14}
                           tone="muted"
@@ -275,29 +286,36 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                         role="button"
                         testID={`nav-folder-${folder().id}`}
                         onPress={() => selectNav({ type: "category", id: folder().id })}
-                        class="flex-1 flex-row items-center justify-between py-1.5 pr-1"
+                        class={
+                          isActive()
+                            ? "min-w-0 flex-1 flex-row items-center justify-between py-1.5 pr-1"
+                            : "min-w-0 flex-1 flex-row items-center justify-between py-1.5 pr-2.5"
+                        }
                       >
-                        <View class="flex-row items-center gap-2">
+                        <View class="min-w-0 flex-1 flex-row items-center gap-2">
                           <Icon name="folder" size={14} tone="muted" />
                           <Text
                             class={
                               isActive()
-                                ? "truncate text-[13.5px] font-medium"
-                                : "truncate text-[13.5px]"
+                                ? "flex-1 truncate text-[13.5px] font-medium"
+                                : "flex-1 truncate text-[13.5px]"
                             }
                           >
                             {folder().name}
                           </Text>
                         </View>
                         <If when={folderUnread() > 0 && !isActive()}>
-                          <Text class="ml-2 text-[11.5px] text-muted-foreground">
+                          <Text
+                            testID={`count-folder-${folder().id}`}
+                            class="ml-2 shrink-0 text-right text-[11.5px] tabular-nums text-muted-foreground"
+                          >
                             {String(folderUnread())}
                           </Text>
                         </If>
                       </View>
 
                       <If when={confirmingDeleteId() === folder().id}>
-                        <View class="flex-row items-center gap-1 pr-1">
+                        <View class="flex-row items-center gap-1 pr-1.5">
                           <View
                             role="button"
                             testID={`delete-folder-${folder().id}`}
@@ -322,7 +340,7 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                       </If>
 
                       <If when={confirmingDeleteId() !== folder().id && isActive()}>
-                        <View class="flex-row items-center gap-0.5">
+                        <View class="flex-row items-center gap-0.5 pr-1.5">
                           <View
                             role="button"
                             accessibilityLabel={`重命名分类 ${folder().name}`}
@@ -350,7 +368,10 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                       <View class="pl-5 gap-0.5">
                         <Each of={folderFeeds()} key={(feed) => feed.id}>
                           {(feed) => (
-                            <FeedRow feed={feed()} unread={unread.get(feed().id) ?? 0} />
+                            <FeedRow
+                              feed={feed()}
+                              unread={feedUnread().get(feed().id) ?? 0}
+                            />
                           )}
                         </Each>
                       </View>
@@ -373,20 +394,35 @@ export function Sidebar(props: { onClose?: () => void }): JSX.Element {
                     : "flex-row items-center justify-between rounded-md px-2.5 py-1.5 text-muted-foreground"
                 }
               >
-                <Text class="text-[12.5px]">未分类</Text>
-                <Text class="text-[11px]">
-                  {String(
+                <Text class="min-w-0 flex-1 truncate text-[12.5px]">未分类</Text>
+                <If
+                  when={
                     feedsByCategory().uncategorized.reduce(
-                      (sum, feed) => sum + (unread.get(feed.id) ?? 0),
+                      (sum, feed) => sum + (feedUnread().get(feed.id) ?? 0),
                       0,
-                    ),
-                  )}
-                </Text>
+                    ) > 0
+                  }
+                >
+                  <Text
+                    testID="count-uncategorized"
+                    class="ml-2 shrink-0 text-right text-[11.5px] tabular-nums text-muted-foreground"
+                  >
+                    {String(
+                      feedsByCategory().uncategorized.reduce(
+                        (sum, feed) => sum + (feedUnread().get(feed.id) ?? 0),
+                        0,
+                      ),
+                    )}
+                  </Text>
+                </If>
               </View>
               <View class="pl-2 gap-0.5">
                 <Each of={feedsByCategory().uncategorized} key={(feed) => feed.id}>
                   {(feed) => (
-                    <FeedRow feed={feed()} unread={unread.get(feed().id) ?? 0} />
+                    <FeedRow
+                      feed={feed()}
+                      unread={feedUnread().get(feed().id) ?? 0}
+                    />
                   )}
                 </Each>
               </View>
@@ -516,26 +552,37 @@ function FeedRow(props: { feed: Feed; unread: number }): JSX.Element {
     <View
       class={
         isActive()
-          ? "flex-row items-center rounded-md bg-sidebar-accent pr-1 text-foreground"
-          : "flex-row items-center rounded-md pr-1 text-body"
+          ? "flex-row items-center rounded-md bg-sidebar-accent text-foreground"
+          : "flex-row items-center rounded-md text-body"
       }
     >
       <View
         role="button"
         testID={`nav-feed-${props.feed.id}`}
         onPress={() => selectNav({ type: "feed", id: props.feed.id })}
-        class="flex-1 flex-row items-center justify-between px-2 py-1.5"
+        class={
+          isActive()
+            ? "min-w-0 flex-1 flex-row items-center justify-between py-1.5 pl-2 pr-1"
+            : "min-w-0 flex-1 flex-row items-center justify-between py-1.5 pl-2 pr-2.5"
+        }
       >
-        <View class="flex-row items-center gap-2">
+        <View class="min-w-0 flex-1 flex-row items-center gap-2">
           <Icon name="rss" size={14} tone="muted" />
           <Text
-            class={isActive() ? "truncate text-[13px] font-medium" : "truncate text-[13px]"}
+            class={
+              isActive()
+                ? "flex-1 truncate text-[13px] font-medium"
+                : "flex-1 truncate text-[13px]"
+            }
           >
             {props.feed.title}
           </Text>
         </View>
         <If when={props.unread > 0 && !isActive()}>
-          <Text class="ml-2 text-[11px] text-muted-foreground">
+          <Text
+            testID={`count-feed-${props.feed.id}`}
+            class="ml-2 shrink-0 text-right text-[11.5px] tabular-nums text-muted-foreground"
+          >
             {String(props.unread)}
           </Text>
         </If>
@@ -546,7 +593,7 @@ function FeedRow(props: { feed: Feed; unread: number }): JSX.Element {
           accessibilityLabel={`管理 ${props.feed.title}`}
           testID={`manage-feed-${props.feed.id}`}
           onPress={() => managingFeedId.set(props.feed.id)}
-          class="rounded p-1"
+          class="mr-1.5 rounded p-1"
         >
           <Icon name="settings2" size={14} tone="muted" />
         </View>

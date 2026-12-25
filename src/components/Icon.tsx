@@ -127,18 +127,18 @@ export function Icon(props: {
   strokeWidth?: number;
   testID?: string;
 }) {
-  const size = props.size ?? 16;
-  // Only the star has a filled drawing; any other name stays an outline.
-  const src =
-    props.filled && props.name === "star" ? starFilled : ICONS[props.name];
-
   return (
     <Image
       testID={props.testID}
-      src={src}
+      // Read `props.name`, `props.filled` and `props.size` inside JSX
+      // expressions so reactive props (e.g. collapsed chevron, theme icon)
+      // update the native image view instead of staying frozen at mount time.
+      src={
+        props.filled && props.name === "star" ? starFilled : ICONS[props.name]
+      }
       style={{
-        width: size,
-        height: size,
+        width: props.size ?? 16,
+        height: props.size ?? 16,
         // Read the token here, inside the style expression, so a theme switch
         // repaints every icon: a value computed in the component body is set once.
         tintColor: props.color ?? toneColor(props.tone ?? "muted"),
